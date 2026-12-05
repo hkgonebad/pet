@@ -23,7 +23,7 @@ Account 2FA stays enabled. With direct trusted publishing, npm authenticates the
 
 ## Preview the release on main
 
-After pushing the workflow, open **Actions → Publish pet → Run workflow** and choose `main`. Enter the version in `package.json` and set **mode** to **preview**. For the first patched release, enter `0.3.1`. The verify job should pass and attach the `npm-package` archive. The publish job should be skipped. Preview checks the current source and creates a downloadable archive. It does not use npm Trusted Publishing.
+After pushing the workflow, open **Actions → Publish pet → Run workflow** and choose `main`. Enter the version in `package.json` and set **mode** to **preview**. For the first patched release, enter `0.3.1`. The verify job should pass and attach the `npm-package` archive. The publish and confirmation jobs should be skipped. Preview checks the current source and creates a downloadable archive. It does not use npm Trusted Publishing.
 
 You can run this preview before configuring Trusted Publishing. npm requires the first successful publish within two days of creating a new trusted publisher. Create the connection when the next version is ready to publish.
 
@@ -31,5 +31,5 @@ You can run this preview before configuring Trusted Publishing. npm requires the
 
 1. Update the changelog. Use `npm version patch --no-git-tag-version` to update the manifest and lockfile, substituting `minor` or an exact version when appropriate. Review and merge the release changes.
 2. On `main`, run **Actions → Publish pet**. Enter the exact version. Choose **preview** for the test archive. After it passes, start a new run on the same commit with **mode** set to **publish**. A published version cannot be reused. The workflow checks this before building. The workflow tests the packed archive in a clean consumer and checks the checksum again in the publish job.
-3. The workflow publishes stable versions to `latest` and prereleases to `next`. After it verifies the registry checksum, create the matching GitHub tag and release notes from that commit. If publication succeeds and the final check fails, verify npm before retrying. Published version numbers cannot be reused.
+3. The workflow publishes stable versions to `latest` and prereleases to `next`. After it verifies the registry checksum, create the matching GitHub tag and release notes from that commit. If **publish** is green and **Confirm npm release** fails, choose **Re-run failed jobs**. This retries the registry check without re-uploading the package. If **publish** itself fails, check the version on npm before retrying. Published version numbers cannot be reused.
 4. Consumers can upgrade by updating their npm pin and lockfile and rerunning their integration checks.

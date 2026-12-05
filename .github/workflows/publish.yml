@@ -100,7 +100,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      RELEASE_VERSION: ${{ inputs.version }}
       ARCHIVE: ${{ needs.verify.outputs.archive }}
       EXPECTED_INTEGRITY: ${{ needs.verify.outputs.integrity }}
       DIST_TAG: ${{ needs.verify.outputs.tag }}
@@ -121,14 +120,56 @@ jobs:
             exit 1
           fi
           npm publish "./$ARCHIVE" --access public --tag "$DIST_TAG" --ignore-scripts
-      - name: Verify the registry release
+
+  confirm:
+    name: Confirm npm release
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      EXPECTED_INTEGRITY: ${{ needs.verify.outputs.integrity }}
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Wait for the registry checksum
         run: |
-          for attempt in 1 2 3 4 5; do
-            if [[ "$(npm view "@hkgonebad/pet@$RELEASE_VERSION" dist.integrity --prefer-online)" == "$EXPECTED_INTEGRITY" ]]; then
-              echo "Published @hkgonebad/pet@$RELEASE_VERSION to $DIST_TAG." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::Could not confirm the registry checksum. Check npm before retrying publication."
-          exit 1
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from "node:fs";
+          import { setTimeout as delay } from "node:timers/promises";
+
+          const { RELEASE_VERSION, EXPECTED_INTEGRITY, GITHUB_STEP_SUMMARY } = process.env;
+          const pkg = "@hkgonebad/pet@" + RELEASE_VERSION;
+          const url = "https://registry.npmjs.org/@hkgonebad%2fpet/" + encodeURIComponent(RELEASE_VERSION);
+
+          for (let attempt = 1; attempt <= 24; attempt++) {
+            let response;
+            try {
+              response = await fetch(url, {
+                headers: { "Cache-Control": "no-cache" },
+                signal: AbortSignal.timeout(5000),
+              });
+            } catch (error) {
+              console.log("Registry request failed: " + error.message);
+            }
+
+            if (response?.ok) {
+              const version = await response.json();
+              if (version.dist?.integrity !== EXPECTED_INTEGRITY)
+                throw new Error("Registry checksum differs from the verified archive for " + pkg + ".");
+              appendFileSync(GITHUB_STEP_SUMMARY, "Confirmed " + pkg + " on npm. Integrity: " + EXPECTED_INTEGRITY + "\n");
+              console.log("Confirmed " + pkg + " on npm.");
+              process.exit(0);
+            }
+
+            if (response && response.status !== 404 && response.status !== 429 && response.status < 500)
+              throw new Error("Unexpected registry response HTTP " + response.status + " for " + pkg + ".");
+
+            console.log("Waiting for " + pkg + " (" + attempt + "/24, HTTP " + (response?.status ?? "unavailable") + ").");
+            if (attempt < 24) await delay(10000);
+          }
+
+          throw new Error("npm accepted the upload, but the version is not visible yet. Re-run only the failed confirmation job.");
+          NODE
