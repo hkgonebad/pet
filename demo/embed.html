@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pet embed example</title>
+</head>
+<body>
+  <h1>Pet embed example</h1>
+  <button type="button" id="finish">Complete task</button>
+  <web-pet></web-pet>
+  <script type="module">
+    import { definePetElement } from "./src/element.js";
+
+    definePetElement();
+    const pet = document.querySelector("web-pet");
+    document.querySelector("#finish").addEventListener("click", () => pet.pet.event("task.done"));
+  </script>
+</body>
+</html>

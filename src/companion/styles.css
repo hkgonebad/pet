@@ -1,0 +1,1248 @@
+/* Public --pet-* overrides inherit from the host. Shared app tokens are optional. */
+[data-pet-container] {
+  --_pet-bg: var(--pet-bubble-bg, var(--popover, Canvas));
+  --_pet-text: var(--pet-bubble-text, var(--popover-foreground, CanvasText));
+  --_pet-border: var(--pet-bubble-border, var(--border, GrayText));
+  --_pet-muted: var(--pet-bubble-muted, var(--muted-foreground, GrayText));
+  --_pet-primary: var(--pet-btn-bg, var(--primary, Highlight));
+  --_pet-on-primary: var(--pet-btn-text, var(--primary-foreground, HighlightText));
+  --_pet-radius: var(--pet-panel-radius, var(--radius-overlay, 0.5rem));
+  --_pet-control-radius: var(--pet-control-radius, var(--radius-control, 0.25rem));
+  --_pet-duration: var(--pet-motion-duration, 180ms);
+  position: fixed;
+  pointer-events: none;
+  z-index: var(--pet-layer, 40);
+}
+
+[data-pet-container] > svg {
+  display: block;
+  overflow: visible;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  border-radius: var(--_pet-control-radius);
+  filter: var(--pet-character-filter, none);
+  transition: filter var(--_pet-duration) ease;
+}
+
+[data-pet-container][data-dragging="true"] > svg {
+  cursor: grabbing;
+}
+
+[data-pet-container] [data-pet-paper] {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+[data-pet-container] [data-pet-hand] {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 246px 236px;
+  transform: scaleY(0.2);
+  transition:
+    opacity var(--_pet-duration),
+    transform var(--_pet-duration) ease-out;
+  pointer-events: none;
+}
+
+[data-pet-container][data-dragging="true"] [data-pet-hand],
+[data-pet-container] :is([data-pose="happy"], [data-pose="pat"]) [data-pet-hand] {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+[data-pet-container][data-dragging="true"] [data-pet-hand] {
+  animation: pet-helping-hand 620ms ease-in-out infinite alternate;
+}
+
+[data-pet-container]:is(
+    [data-activity-phase="held"],
+    [data-activity-phase="tissue-reach"],
+    [data-activity-phase="tissue-pull"],
+    [data-activity-phase="tissue-release"],
+    [data-activity-phase="peek"],
+    [data-activity-phase="throw"]
+  )
+  [data-pet-hand] {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+[data-pet-container][data-activity-phase="tissue-reach"] [data-pet-hand="left"] {
+  transform: translate(-8px, -8px) rotate(-24deg);
+}
+[data-pet-container][data-activity-phase="tissue-reach"] [data-pet-hand="right"] {
+  transform: translate(8px, -8px) rotate(24deg);
+}
+[data-pet-container][data-activity-phase="tissue-release"] [data-pet-paper] {
+  animation: pet-paper-flutter 420ms ease-in-out 2;
+}
+@keyframes pet-paper-flutter {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  50% {
+    transform: translateY(-5px) rotate(-4deg);
+  }
+}
+
+[data-pet-container][data-dragging="true"] [data-pet-hand="right"] {
+  animation-direction: alternate-reverse;
+}
+
+@keyframes pet-helping-hand {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+
+[data-pet-container] [data-pet-body] {
+  transform-box: fill-box;
+  transform-origin: center top;
+}
+
+[data-pet-container] :is([data-pet-body], [data-pet-eyes], [data-pet-paper]) {
+  transition: transform var(--_pet-duration) ease-out;
+}
+
+[data-pet-container][data-looking="true"] [data-pet-body] {
+  transform-origin: center bottom;
+  transform: translate(var(--pet-look-lean, 0px), var(--pet-look-lift, 0px))
+    rotate(var(--pet-look-turn, 0deg));
+}
+
+[data-pet-container] [data-pet-head] {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transition: transform var(--_pet-duration) ease-out;
+}
+
+[data-pet-container][data-looking="true"] [data-pet-head] {
+  animation: pet-head-nod 900ms ease-in-out 1;
+}
+
+@keyframes pet-head-nod {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  35% {
+    transform: translateY(12px) scaleY(0.92);
+  }
+  65% {
+    transform: translateY(-6px) scaleY(1.03);
+  }
+}
+
+[data-pet-container][data-looking="true"] [data-pet-eyes] {
+  transform: translate(var(--pet-look-x, 0px), var(--pet-look-y, 0px));
+}
+
+[data-pet-container][data-looking="true"] [data-pet-paper] {
+  animation: pet-paper-wave 650ms ease-in-out 3;
+}
+
+[data-pet-container][data-wave="left"] [data-pet-hand="left"],
+[data-pet-container][data-wave="right"] [data-pet-hand="right"] {
+  opacity: 1;
+  animation: pet-hand-wave 380ms ease-in-out 4;
+  transform: scaleY(1);
+}
+
+@keyframes pet-hand-wave {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(28deg);
+  }
+}
+
+@keyframes pet-paper-wave {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+[data-pet-container][data-dragging="true"] [data-pet-body] {
+  transform: rotate(-3deg);
+}
+
+[data-pet-container][data-dragging="true"] [data-pet-foot] {
+  animation: pet-toe-flex 620ms ease-in-out infinite alternate;
+}
+
+@keyframes pet-held-foot {
+  from {
+    transform: rotate(-12deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+
+/* All pivots use the skin's local SVG coordinates, not changing shape bounds. */
+[data-pet-container]
+:is([data-pet-elbow], [data-pet-palm], [data-pet-thigh], [data-pet-knee], [data-pet-foot]) {
+  transform-box: view-box;
+}
+[data-pet-container] [data-pet-elbow] {
+  transform-origin: 218px 216px;
+}
+[data-pet-container] [data-pet-palm] {
+  transform-origin: 212px 204px;
+}
+[data-pet-container] [data-pet-thigh] {
+  transform-origin: 294px 294px;
+}
+[data-pet-container] [data-pet-knee] {
+  transform-origin: 294px 310px;
+}
+[data-pet-container] :where([data-pet-foot]) {
+  transform-origin: 294px 337px;
+}
+[data-pet-container] [data-pet-prop] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-pet-container] [data-pet-character] {
+  transform-box: view-box;
+  transform-origin: 154px 177.5px;
+  transition: transform 240ms ease-out;
+}
+[data-pet-container][data-peek-side="top"] {
+  --_pet-peek-turn: 180deg;
+}
+[data-pet-container][data-peek-side="left"] {
+  --_pet-peek-turn: -90deg;
+}
+[data-pet-container][data-peek-side="right"] {
+  --_pet-peek-turn: 90deg;
+}
+[data-pet-container][data-peek-side="bottom"] {
+  --_pet-peek-turn: 0deg;
+}
+[data-pet-container][data-activity-phase="peek"] [data-pet-character] {
+  transform: rotate(var(--_pet-peek-turn, 0deg));
+}
+[data-pet-container][data-activity-phase="peek"] [data-pet-leg] {
+  opacity: 0;
+}
+[data-pet-container][data-activity-phase="peek"] [data-pet-elbow] {
+  transform: rotate(35deg);
+}
+[data-pet-container][data-activity-phase="peek"] [data-pet-paper] {
+  animation: pet-paper-wave 650ms ease-in-out 2;
+}
+
+[data-pet-container]:is([data-wave="left"], [data-wave="right"], [data-dragging="true"])
+  [data-pet-elbow] {
+  animation: pet-elbow-wave 620ms ease-in-out 4 alternate;
+}
+[data-pet-container]:is([data-wave="left"], [data-wave="right"], [data-dragging="true"])
+  [data-pet-palm] {
+  animation: pet-wrist-wave 310ms ease-in-out 8 alternate;
+}
+[data-pet-container][data-dragging="true"] [data-pet-elbow],
+[data-pet-container][data-dragging="true"] [data-pet-palm] {
+  animation-iteration-count: infinite;
+}
+[data-pet-container][data-dragging="true"]
+  [data-pet-hand="right"]
+  :is([data-pet-elbow], [data-pet-palm]) {
+  animation-delay: -310ms;
+}
+[data-pet-container][data-dragging="true"] [data-pet-thigh] {
+  animation: pet-held-foot 620ms ease-in-out infinite alternate;
+}
+[data-pet-container][data-dragging="true"] [data-pet-knee] {
+  animation: pet-knee-kick 620ms ease-in-out infinite alternate;
+}
+[data-pet-container][data-dragging="true"]
+  [data-pet-leg="right"]
+  :is([data-pet-thigh], [data-pet-knee]) {
+  animation-delay: -620ms;
+}
+[data-pet-container][data-activity-phase="land"] [data-pet-body] {
+  animation: pet-land 160ms ease-out;
+}
+[data-pet-container][data-activity-phase="land"] [data-pet-knee] {
+  animation: pet-knee-kick 160ms ease-out reverse;
+}
+
+@keyframes pet-elbow-wave {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(28deg);
+  }
+}
+@keyframes pet-wrist-wave {
+  from {
+    transform: rotate(-18deg);
+  }
+  to {
+    transform: rotate(22deg);
+  }
+}
+@keyframes pet-knee-kick {
+  from {
+    transform: rotate(-8deg);
+  }
+  to {
+    transform: rotate(38deg);
+  }
+}
+@keyframes pet-toe-flex {
+  from {
+    transform: rotate(-12deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+@keyframes pet-land {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(10px) scaleY(0.96);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* A planted foot and a bent lifted knee alternate on a shared step clock. */
+[data-pet-container][data-gait] {
+  --_pet-step: 640ms;
+  --_pet-half-step: -320ms;
+}
+[data-pet-container][data-gait="run"] {
+  --_pet-step: 400ms;
+  --_pet-half-step: -200ms;
+}
+[data-pet-container][data-gait] [data-pet-thigh] {
+  animation: pet-stride var(--_pet-step) ease-in-out infinite;
+}
+[data-pet-container][data-gait] [data-pet-knee] {
+  animation: pet-step-knee var(--_pet-step) ease-in-out infinite;
+}
+[data-pet-container][data-gait] [data-pet-foot] {
+  animation: pet-step-toe var(--_pet-step) ease-in-out infinite;
+}
+[data-pet-container][data-gait]
+  [data-pet-leg="right"]
+  :is([data-pet-thigh], [data-pet-knee], [data-pet-foot]) {
+  animation-delay: var(--_pet-half-step);
+}
+[data-pet-container][data-gait] [data-pet-hand] {
+  opacity: 1;
+  animation: pet-arm-swing var(--_pet-step) ease-in-out infinite;
+}
+[data-pet-container][data-gait] [data-pet-hand="left"] {
+  animation-delay: var(--_pet-half-step);
+}
+[data-pet-container][data-gait] [data-pet-elbow] {
+  transform: rotate(-20deg);
+}
+[data-pet-container][data-gait] [data-pet-body] {
+  animation: pet-step-bob calc(var(--_pet-step) / 2) ease-in-out infinite;
+}
+@keyframes pet-stride {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+@keyframes pet-step-knee {
+  0%,
+  50%,
+  100% {
+    transform: rotate(0);
+  }
+  75% {
+    transform: rotate(38deg);
+  }
+}
+@keyframes pet-step-toe {
+  0%,
+  50%,
+  100% {
+    transform: rotate(0);
+  }
+  75% {
+    transform: rotate(-20deg);
+  }
+}
+@keyframes pet-arm-swing {
+  0%,
+  100% {
+    transform: rotate(-65deg);
+  }
+  50% {
+    transform: rotate(-30deg);
+  }
+}
+@keyframes pet-step-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+/* Local play stays within a small decorative area around the pet. */
+[data-pet-container][data-local-activity] [data-pet-hand] {
+  opacity: 1;
+  transform: scaleY(1);
+}
+[data-pet-container][data-local-activity="wave"] [data-pet-hand="right"] {
+  opacity: 0;
+}
+[data-pet-container][data-local-activity="wave"] [data-pet-hand="left"] {
+  animation: pet-hand-wave 600ms ease-in-out 4;
+}
+[data-pet-container][data-local-activity="wave"] [data-pet-elbow] {
+  animation: pet-elbow-wave 600ms ease-in-out 4 alternate;
+}
+[data-pet-container][data-local-activity="wave"] [data-pet-palm] {
+  animation: pet-wrist-wave 300ms ease-in-out 8 alternate;
+}
+[data-pet-container][data-local-activity="wave"] [data-pet-head] {
+  animation: pet-head-nod 1200ms ease-in-out 2;
+}
+
+[data-pet-container][data-local-activity="stretch"] [data-pet-hand] {
+  animation: pet-arm-stretch 2800ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="stretch"] [data-pet-elbow] {
+  animation: pet-elbow-stretch 2800ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="stretch"] [data-pet-body] {
+  animation: pet-body-stretch 2800ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="stretch"] [data-pet-foot] {
+  animation: pet-toe-stretch 2800ms ease-in-out both;
+}
+@keyframes pet-arm-stretch {
+  0%,
+  100% {
+    transform: rotate(-45deg);
+  }
+  35%,
+  65% {
+    transform: rotate(35deg);
+  }
+}
+@keyframes pet-elbow-stretch {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  35%,
+  65% {
+    transform: rotate(18deg);
+  }
+}
+@keyframes pet-body-stretch {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35%,
+  65% {
+    transform: translateY(-10px) scaleY(1.02);
+  }
+}
+@keyframes pet-toe-stretch {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  35%,
+  65% {
+    transform: rotate(10deg);
+  }
+}
+
+[data-pet-container][data-local-activity="shuffle"] [data-pet-thigh] {
+  animation: pet-shuffle-step 800ms ease-in-out 4;
+}
+[data-pet-container][data-local-activity="shuffle"] [data-pet-knee] {
+  animation: pet-step-knee 800ms ease-in-out 4;
+}
+[data-pet-container][data-local-activity="shuffle"]
+  [data-pet-leg="right"]
+  :is([data-pet-thigh], [data-pet-knee]) {
+  animation-delay: -400ms;
+}
+[data-pet-container][data-local-activity="shuffle"] [data-pet-body] {
+  animation: pet-shuffle-body 800ms ease-in-out 4;
+}
+[data-pet-container][data-local-activity="shuffle"] [data-pet-hand] {
+  animation: pet-arm-swing 800ms ease-in-out 4;
+}
+[data-pet-container][data-local-activity="shuffle"] [data-pet-hand="right"] {
+  animation-delay: -400ms;
+}
+[data-pet-container][data-local-activity="shuffle"] [data-pet-elbow] {
+  animation: pet-elbow-wave 400ms ease-in-out 8 alternate;
+}
+@keyframes pet-shuffle-step {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  25% {
+    transform: translateY(-16px) rotate(-18deg);
+  }
+  75% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes pet-shuffle-body {
+  0%,
+  50%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-8px, -6px) rotate(-3deg);
+  }
+  75% {
+    transform: translate(8px, -6px) rotate(3deg);
+  }
+}
+
+[data-pet-container][data-local-activity="inspect"] [data-pet-hand="left"] {
+  opacity: 0;
+}
+[data-pet-container][data-local-activity="inspect"] [data-pet-hand="right"] {
+  transform: rotate(70deg);
+}
+[data-pet-container][data-local-activity="inspect"] [data-pet-prop="lens"] {
+  opacity: 1;
+  animation: pet-lens-look 2800ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="inspect"] [data-pet-head] {
+  animation: pet-inspect-lean 2800ms ease-in-out both;
+}
+@keyframes pet-lens-look {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(32px, 16px);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-12px, -6px);
+  }
+}
+@keyframes pet-inspect-lean {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  75% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+[data-pet-container][data-local-activity="wipe"] [data-pet-hand="right"] {
+  opacity: 0;
+}
+[data-pet-container][data-local-activity="wipe"] [data-pet-hand="left"] {
+  animation: pet-wipe-arm 1000ms ease-in-out 3;
+}
+[data-pet-container][data-local-activity="wipe"] [data-pet-prop="wipe"] {
+  animation: pet-face-wipe 1000ms ease-in-out 3;
+}
+[data-pet-container][data-local-activity="wipe"] [data-pet-prop="dust"] {
+  animation: pet-dust-away 3000ms ease-out both;
+}
+@keyframes pet-wipe-arm {
+  0%,
+  100% {
+    transform: rotate(80deg);
+  }
+  50% {
+    transform: rotate(110deg);
+  }
+}
+@keyframes pet-face-wipe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(65px, 2px);
+  }
+}
+@keyframes pet-dust-away {
+  0%,
+  20% {
+    opacity: 0.8;
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: translate(10px, -8px);
+  }
+}
+
+[data-pet-container][data-local-activity="victory"] [data-pet-body] {
+  animation: pet-victory-hop 800ms ease-in-out 3;
+}
+[data-pet-container][data-local-activity="victory"] [data-pet-thigh] {
+  animation: pet-victory-hop 800ms ease-in-out 3;
+}
+[data-pet-container][data-local-activity="victory"] [data-pet-knee] {
+  animation: pet-victory-knee 800ms ease-in-out 3;
+}
+[data-pet-container][data-local-activity="victory"] [data-pet-hand] {
+  animation: pet-hand-wave 800ms ease-in-out 3;
+}
+@keyframes pet-victory-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(6px);
+  }
+  50% {
+    transform: translateY(-22px);
+  }
+  80% {
+    transform: translateY(4px);
+  }
+}
+@keyframes pet-victory-knee {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+}
+
+/* A face changes without restarting the body or its joint animations. */
+[data-pet-container][data-local-activity="bashful"] [data-pet-head] {
+  animation: pet-shy-lean 3200ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="bashful"] [data-pet-hand] {
+  transform: rotate(60deg);
+}
+[data-pet-container][data-local-activity="bashful"] [data-pet-elbow] {
+  transform: rotate(45deg);
+}
+[data-pet-container][data-local-activity="bashful"] [data-pet-foot] {
+  animation: pet-shy-toes 800ms ease-in-out 4;
+}
+[data-pet-container][data-local-activity="bashful"] :where([data-pet-leg="right"]) [data-pet-foot] {
+  animation-direction: reverse;
+}
+[data-pet-container][data-local-activity="bashful"]:where([data-expression="happy"])
+  [data-pet-hand="left"] {
+  animation: pet-hand-wave 450ms ease-in-out 2;
+}
+[data-pet-container][data-local-activity="double-take"] [data-pet-head] {
+  transform: rotate(-8deg);
+}
+[data-pet-container][data-local-activity="double-take"]:where([data-expression="surprised"])
+  [data-pet-head] {
+  transform: translateY(-14px) rotate(7deg);
+}
+[data-pet-container][data-local-activity="double-take"]:where([data-expression="surprised"])
+  [data-pet-elbow] {
+  animation: pet-elbow-wave 300ms ease-in-out 3 alternate;
+}
+[data-pet-container][data-local-activity="double-take"]:where([data-expression="happy"])
+  [data-pet-head] {
+  transform: rotate(0);
+}
+[data-pet-container][data-local-activity="skeptical"] [data-pet-hand] {
+  transform: rotate(70deg);
+}
+[data-pet-container][data-local-activity="skeptical"] [data-pet-elbow] {
+  transform: rotate(55deg);
+}
+[data-pet-container][data-local-activity="skeptical"]:where([data-expression="skeptical"])
+  [data-pet-head] {
+  animation: pet-nope 600ms ease-in-out 3;
+}
+[data-pet-container][data-local-activity="doze"] [data-pet-hand] {
+  opacity: 0;
+}
+[data-pet-container][data-local-activity="doze"] [data-pet-head] {
+  animation: pet-sleepy-dip 3200ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="doze"] [data-pet-paper] {
+  animation: pet-sleepy-paper 3200ms ease-in-out both;
+}
+[data-pet-container][data-local-activity="doze"]:where([data-expression="surprised"])
+  [data-pet-hand] {
+  opacity: 1;
+}
+
+@keyframes pet-shy-lean {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  60% {
+    transform: translateY(7px) rotate(-8deg);
+  }
+  78% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+@keyframes pet-shy-toes {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(16deg);
+  }
+}
+@keyframes pet-nope {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+  30% {
+    transform: translateX(-9px) rotate(-5deg);
+  }
+  70% {
+    transform: translateX(9px) rotate(5deg);
+  }
+}
+@keyframes pet-sleepy-dip {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  25% {
+    transform: translateY(8px) rotate(5deg);
+  }
+  50%,
+  66% {
+    transform: translateY(16px) rotate(10deg);
+  }
+  73% {
+    transform: translateY(-10px) rotate(-4deg);
+  }
+  85% {
+    transform: translateY(2px) rotate(2deg);
+  }
+}
+@keyframes pet-sleepy-paper {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  66% {
+    transform: rotate(12deg) scaleY(0.9);
+  }
+  73% {
+    transform: rotate(-8deg);
+  }
+  85% {
+    transform: rotate(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-pet-container]:not(
+      [data-motion-paused="true"],
+      [data-looking="true"],
+      [data-dragging="true"],
+      [data-local-activity],
+      [data-gait]
+    ):is([data-activity-phase="idle"], :not([data-activity-phase]))
+    > svg[data-pose="idle"][aria-expanded="false"]
+    [data-pet-body] {
+    animation: pet-idle-breath 4800ms ease-in-out infinite;
+  }
+}
+@keyframes pet-idle-breath {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px) scaleY(1.012);
+  }
+}
+
+[data-pet-container] :is(button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring, var(--_pet-primary));
+  outline-offset: 3px;
+}
+
+[data-pet-container] .pet-bubble {
+  box-sizing: border-box;
+  position: absolute;
+  pointer-events: auto;
+  z-index: var(--pet-bubble-layer, 41);
+  width: var(--pet-panel-width, 17rem);
+  max-width: calc(100vw - 24px);
+  max-height: min(70dvh, 32rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: var(--pet-panel-space, 0.875rem);
+  color: var(--_pet-text);
+  background: var(--_pet-bg);
+  border: 1px solid var(--_pet-border);
+  border-radius: var(--_pet-radius);
+  font: 0.875rem / 1.5 var(--pet-font, var(--font-sans, system-ui, sans-serif));
+  box-shadow: var(
+    --pet-shadow,
+    var(--shadow-lg, 0 8px 24px color-mix(in srgb, CanvasText 16%, transparent))
+  );
+  visibility: hidden;
+}
+
+[data-pet-container] .pet-bubble[data-placed="true"] {
+  visibility: visible;
+  animation: pet-bubble-in var(--_pet-duration) ease-out both;
+}
+
+[data-pet-container] .pet-bubble-heading {
+  flex-shrink: 0;
+  color: var(--_pet-muted);
+  font: 0.625rem / 1.4 var(--pet-heading-font, var(--font-display, monospace));
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+[data-pet-container] .pet-place-note {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: min(24rem, calc(100vw - 2rem));
+  width: max-content;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--_pet-border);
+  border-radius: var(--_pet-control-radius);
+  background: var(--_pet-bg);
+  color: var(--_pet-text);
+  font: 0.75rem / 1.5 var(--pet-font, var(--font-sans, system-ui, sans-serif));
+  pointer-events: none;
+}
+
+/* Pointer-driven joints replace the decorative held loop while dragging. */
+[data-pet-container][data-held-physics="true"] [data-pet-character] {
+  transform-origin: var(--pet-hold-x, 154px) var(--pet-hold-y, 177.5px);
+  transform: rotate(var(--pet-hold-turn, 0deg));
+  transition: none;
+}
+[data-pet-container][data-held-physics="true"] [data-pet-body] {
+  animation: none;
+  transform: scaleY(var(--pet-hold-stretch, 1));
+}
+[data-pet-container][data-held-physics="true"]
+  :is(
+    [data-pet-hand],
+    [data-pet-elbow],
+    [data-pet-palm],
+    [data-pet-thigh],
+    [data-pet-knee],
+    [data-pet-foot]
+  ) {
+  animation: none;
+  transition: none;
+}
+[data-pet-container][data-held-physics="true"] [data-pet-hand] {
+  opacity: 1;
+  transform: rotate(var(--pet-hold-arm, 0deg));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-hand="right"] {
+  transform: rotate(calc(0deg - var(--pet-hold-arm, 0deg)));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-elbow] {
+  transform: rotate(calc(var(--pet-hold-arm, 0deg) / 2));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-palm] {
+  transform: rotate(calc(0deg - var(--pet-hold-arm, 0deg) / 3));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-thigh] {
+  transform: rotate(calc(var(--pet-hold-arm, 0deg) / 2));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-knee] {
+  transform: rotate(var(--pet-hold-knee, 0deg));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-leg="right"] [data-pet-knee] {
+  transform: rotate(calc(var(--pet-hold-knee, 0deg) * 0.6));
+}
+[data-pet-container][data-held-physics="true"] [data-pet-foot] {
+  transform: rotate(calc(0deg - var(--pet-hold-knee, 0deg) / 2));
+}
+
+[data-pet-container] .pet-bubble-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--_pet-border) transparent;
+  overflow-wrap: anywhere;
+}
+
+[data-pet-container] .pet-bubble-body p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+[data-pet-container] .pet-bubble-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+[data-pet-container] .pet-actions {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+[data-pet-container] .pet-play-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.75rem;
+}
+[data-pet-container] .pet-play-choices :where(.pet-button) {
+  text-align: start;
+  --_pet-button-space: 0.625rem;
+}
+[data-pet-container] .pet-action-detail {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--_pet-muted);
+  font: 0.6875rem / 1.4 var(--pet-font, var(--font-sans, system-ui, sans-serif));
+}
+
+[data-pet-container] .pet-button,
+[data-pet-container] .pet-dismiss {
+  font: 0.6875rem / 1.4 var(--pet-control-font, var(--font-mono, monospace));
+  cursor: pointer;
+  transition:
+    color var(--_pet-duration) ease,
+    border-color var(--_pet-duration) ease,
+    background var(--_pet-duration) ease;
+}
+
+[data-pet-container] .pet-button {
+  min-height: 2rem;
+  padding: var(--_pet-button-space, 0.375rem 0.625rem);
+  border: 1px solid var(--_pet-border);
+  border-radius: var(--_pet-control-radius);
+  background: transparent;
+  color: var(--_pet-text);
+}
+
+[data-pet-container] .pet-button:hover {
+  border-color: var(--_pet-primary);
+  background: color-mix(in srgb, var(--_pet-primary) 10%, var(--_pet-bg));
+}
+
+[data-pet-container] .pet-button-primary {
+  background: var(--_pet-primary);
+  border-color: var(--_pet-primary);
+  color: var(--_pet-on-primary);
+}
+
+[data-pet-container] .pet-button-primary:hover {
+  background: color-mix(in srgb, var(--_pet-primary) 88%, var(--_pet-bg));
+}
+
+[data-pet-container] .pet-dismiss {
+  align-self: flex-start;
+  min-height: 1.75rem;
+  padding: 0.25rem 0;
+  border: 0;
+  color: var(--_pet-muted);
+  background: transparent;
+}
+
+[data-pet-container] .pet-dismiss:hover {
+  color: var(--_pet-text);
+}
+
+[data-pet-container] .pet-ask {
+  display: flex;
+  gap: 0.375rem;
+}
+
+[data-pet-container] .pet-ask input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--_pet-border);
+  border-radius: var(--_pet-control-radius);
+  background: var(--pet-input-bg, var(--background, Canvas));
+  color: var(--_pet-text);
+  font: inherit;
+}
+
+[data-pet-container] .pet-ask input::placeholder {
+  color: var(--_pet-muted);
+}
+
+[data-pet-container] .pet-bubble-arrow {
+  position: absolute;
+  width: var(--pet-arrow-size, 10px);
+  height: var(--pet-arrow-size, 10px);
+  background: var(--_pet-bg);
+  border-right: 1px solid var(--_pet-border);
+  border-bottom: 1px solid var(--_pet-border);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+[data-pet-container] .pet-bubble[data-side="bottom"] .pet-bubble-arrow {
+  transform: rotate(225deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-pet-container]:not([data-motion-paused="true"], [data-looking="true"])
+    > svg[data-pose="idle"]:is(:hover, :focus-visible)
+    [data-pet-paper] {
+    animation: pet-paper-hello 850ms ease-in-out;
+  }
+
+  [data-pet-container]:not([data-motion-paused="true"], [data-looking="true"])
+    > svg[data-pose="idle"]:is(:hover, :focus-visible)
+    [data-pet-eyes] {
+    transform: translateY(-4px);
+    transition: transform var(--_pet-duration) ease;
+  }
+}
+
+@keyframes pet-bubble-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes pet-paper-hello {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  65% {
+    transform: rotate(-3deg);
+  }
+  45%,
+  85% {
+    transform: rotate(2deg);
+  }
+}
+
+[data-pet-container][data-motion-paused="true"] {
+  --_pet-duration: 0ms;
+}
+
+[data-pet-container][data-motion-paused="true"]
+  > svg[data-pose]
+  :is(
+    [data-pet-foot],
+    [data-pet-character],
+    [data-pet-thigh],
+    [data-pet-knee],
+    [data-pet-elbow],
+    [data-pet-palm],
+    [data-pet-prop],
+    [data-pet-paper],
+    [data-pet-eyes],
+    [data-pet-body],
+    [data-pet-head],
+    [data-pet-hand]
+  ) {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-pet-container] {
+    --_pet-duration: 0ms;
+  }
+  [data-pet-container][data-motion-paused]
+    > svg[data-pose]
+    :is(
+      [data-pet-foot],
+      [data-pet-character],
+      [data-pet-thigh],
+      [data-pet-knee],
+      [data-pet-elbow],
+      [data-pet-palm],
+      [data-pet-prop],
+      [data-pet-paper],
+      [data-pet-eyes],
+      [data-pet-body],
+      [data-pet-head],
+      [data-pet-hand]
+    ) {
+    animation: none;
+    transform: none;
+  }
+}
+
+.pet-activity-art {
+  position: absolute;
+  inset: 0;
+  width: 80px;
+  height: 92px;
+  pointer-events: none;
+}
+
+.pet-activity-canvas {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pet-activity-art .pet-tissue-edge {
+  fill: var(--pet-paper, #fffdf4);
+  stroke: var(--pet-paper-edge, #908e80);
+  stroke-width: 1;
+  stroke-linejoin: miter;
+}
+
+.pet-activity-art :is(.pet-tissue-fold, .pet-tissue-seam) {
+  stroke: var(--pet-paper-fold, #c5c0ad);
+  stroke-width: 1;
+}
+
+.pet-activity-art .pet-tissue-seam {
+  stroke-dasharray: 2 4;
+}
+
+.pet-pack-edge {
+  fill: var(--pet-hand-edge, #141b18);
+}
+.pet-pack-body {
+  fill: var(--pet-hand-arm, #a0bd76);
+}
+.pet-pack-light {
+  fill: var(--pet-jet-light, var(--primary, #82aa5c));
+}
+.pet-pack-nozzle {
+  fill: var(--pet-jet-metal, #908e80);
+}
+.pet-flame-edge {
+  fill: var(--pet-jet-glow, #65c8ed);
+}
+.pet-flame-core {
+  fill: var(--pet-paper, #fffdf4);
+}
+
+[data-pet-container][data-activity-phase^="tissue-"] [data-pet-hand] {
+  opacity: 1;
+  transform: scaleY(1);
+  animation: none;
+}
+
+[data-pet-container]:is(
+    [data-activity-phase="tissue-grip"],
+    [data-activity-phase="tissue-extend"],
+    [data-activity-phase="tissue-pull"],
+    [data-activity-phase="tissue-swing"]
+  )
+  [data-pet-hand="left"] {
+  transform: translate(28px, -48px) rotate(24deg);
+}
+
+[data-pet-container]:is(
+    [data-activity-phase="tissue-grip"],
+    [data-activity-phase="tissue-extend"],
+    [data-activity-phase="tissue-pull"]
+  )
+  [data-pet-hand="right"] {
+  transform: translate(-22px, -32px) rotate(-20deg);
+}
+
+[data-pet-container][data-activity-phase="tissue-swing"] [data-pet-leg] [data-pet-knee] {
+  transform: rotate(18deg);
+}
+
+[data-pet-container][data-activity-phase^="jetpack-"] [data-pet-hand] {
+  opacity: 1;
+  transform: rotate(-18deg);
+}
+
+[data-pet-container]:is(
+    [data-activity-phase="jetpack-launch"],
+    [data-activity-phase="jetpack-travel"]
+  )
+  [data-pet-leg]
+  [data-pet-knee] {
+  transform: rotate(-22deg);
+}
+
+[data-pet-container][data-motion-paused="true"] .pet-activity-art {
+  display: none;
+}
+
+[data-pet-container][data-motion-paused="true"] [data-pet-leg] [data-pet-knee] {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-activity-art {
+    display: none;
+  }
+  [data-pet-container][data-activity-phase] [data-pet-leg] [data-pet-knee] {
+    transform: none;
+  }
+}
+
+@media print {
+  [data-pet-container] {
+    display: none;
+  }
+}

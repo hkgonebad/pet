@@ -1,0 +1,16 @@
+{
+  "name": "Pet",
+  "side": "right",
+  "avatar": {
+    "src": "/avatars/robot.svg",
+    "columns": 1,
+    "frameWidth": 96,
+    "frameHeight": 128,
+    "frames": {
+      "idle": 0,
+      "greeting": 0,
+      "thinking": 0,
+      "talking": 0
+    }
+  }
+}

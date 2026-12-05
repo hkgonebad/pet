@@ -1,0 +1,8 @@
+{
+  "protocol": "responses",
+  "endpoint": "https://api.openai.com/v1/responses",
+  "model": "YOUR_MODEL_ID",
+  "apiKeyEnv": "PET_API_KEY",
+  "maxTokens": 2048,
+  "timeoutMs": 60000
+}

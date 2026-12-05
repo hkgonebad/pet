@@ -1,0 +1,73 @@
+import type { PetContext, PetPhase } from "./types.js";
+
+const VALID_PHASES: PetPhase[] = ["loading", "ready", "running", "empty", "error"];
+const MAX_FACT_KEY_LENGTH = 64;
+const MAX_FACT_VALUE_STRING_LENGTH = 256;
+const MAX_FACTS = 50;
+const MAX_TOPIC_IDS = 20;
+const MAX_ACTION_IDS = 20;
+
+function isAllowedFactValue(value: unknown): value is string | number | boolean {
+  if (typeof value === "boolean") return true;
+  if (typeof value === "number" && Number.isFinite(value)) return true;
+  if (typeof value === "string" && value.length <= MAX_FACT_VALUE_STRING_LENGTH) return true;
+  return false;
+}
+
+export function validateContext(input: unknown): PetContext | null {
+  if (!input || typeof input !== "object") return null;
+  const obj = input as Record<string, unknown>;
+
+  if (obj.version !== 1) return null;
+  if (typeof obj.hostId !== "string" || !obj.hostId) return null;
+  if (typeof obj.pageId !== "string" || !obj.pageId) return null;
+  if (typeof obj.revision !== "number" || !Number.isFinite(obj.revision)) return null;
+  if (!VALID_PHASES.includes(obj.phase as PetPhase)) return null;
+
+  if (typeof obj.facts !== "object" || obj.facts === null) return null;
+  const facts = obj.facts as Record<string, unknown>;
+  const factKeys = Object.keys(facts);
+  if (factKeys.length > MAX_FACTS) return null;
+  for (const key of factKeys) {
+    if (key.length > MAX_FACT_KEY_LENGTH) return null;
+    if (!isAllowedFactValue(facts[key])) return null;
+  }
+
+  if (!Array.isArray(obj.topicIds) || obj.topicIds.length > MAX_TOPIC_IDS) return null;
+  if (!obj.topicIds.every((id: unknown) => typeof id === "string")) return null;
+
+  if (!Array.isArray(obj.actionIds) || obj.actionIds.length > MAX_ACTION_IDS) return null;
+  if (!obj.actionIds.every((id: unknown) => typeof id === "string")) return null;
+
+  if (obj.ai !== "off" && obj.ai !== "ready" && obj.ai !== "unavailable") return null;
+
+  const validatedFacts: Record<string, string | number | boolean> = {};
+  for (const key of factKeys) {
+    const val = facts[key];
+    if (isAllowedFactValue(val)) {
+      validatedFacts[key] = val;
+    }
+  }
+
+  return {
+    version: 1,
+    hostId: obj.hostId,
+    pageId: obj.pageId,
+    revision: obj.revision,
+    phase: obj.phase as PetPhase,
+    facts: validatedFacts,
+    topicIds: obj.topicIds as string[],
+    actionIds: obj.actionIds as string[],
+    ai: obj.ai as PetContext["ai"],
+  };
+}
+
+export function contextsEqual(a: PetContext, b: PetContext): boolean {
+  if (a.pageId !== b.pageId || a.revision !== b.revision || a.phase !== b.phase) return false;
+  if (a.topicIds.length !== b.topicIds.length) return false;
+  if (a.actionIds.length !== b.actionIds.length) return false;
+  for (let i = 0; i < a.topicIds.length; i++) {
+    if (a.topicIds[i] !== b.topicIds[i]) return false;
+  }
+  return true;
+}

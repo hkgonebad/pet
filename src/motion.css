@@ -1,0 +1,80 @@
+[data-pet-handle] {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-pet-art] {
+  transform-origin: center bottom;
+}
+[data-pet-dragging="true"] [data-pet-handle] {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-pet-motion="true"] [data-pet-art] {
+    animation: pet-breathe 4s ease-in-out infinite;
+  }
+  [data-pet-motion="true"][data-pet-action="wave"] [data-pet-art] {
+    animation: pet-wave 700ms steps(2, end) 3;
+  }
+  [data-pet-motion="true"][data-pet-action="happy"] [data-pet-art] {
+    animation: pet-hop 650ms ease-in-out 3;
+  }
+  [data-pet-motion="true"][data-pet-action="dance"] [data-pet-art] {
+    animation: pet-dance 650ms steps(3, end) 3;
+  }
+  [data-pet-motion="true"][data-pet-action="shy"] [data-pet-art] {
+    animation: pet-shy 1800ms ease-in-out 1;
+  }
+  [data-pet-motion="true"][data-pet-action="look"] [data-pet-art] {
+    animation: pet-look 1800ms ease-in-out 1;
+  }
+  [data-pet-motion="true"][data-pet-action="rest"] [data-pet-art] {
+    animation: pet-rest 5s ease-in-out infinite;
+  }
+  [data-pet-motion="true"][data-pet-phase="talking"] [data-pet-art] {
+    animation: pet-talk 1s steps(2, end) infinite;
+  }
+}
+@keyframes pet-breathe {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+@keyframes pet-wave {
+  50% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes pet-hop {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes pet-dance {
+  25% {
+    transform: translateX(-5px) rotate(-4deg);
+  }
+  75% {
+    transform: translateX(5px) rotate(4deg);
+  }
+}
+@keyframes pet-shy {
+  50% {
+    transform: rotate(5deg) scale(0.98);
+  }
+}
+@keyframes pet-look {
+  50% {
+    transform: translateX(-3px) rotate(-4deg);
+  }
+}
+@keyframes pet-rest {
+  50% {
+    transform: rotate(3deg) translateY(2px);
+  }
+}
+@keyframes pet-talk {
+  50% {
+    transform: translateY(-2px);
+  }
+}

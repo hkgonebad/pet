@@ -1,0 +1,217 @@
+{
+  "name": "@hkgonebad/pet",
+  "version": "0.3.0",
+  "type": "module",
+  "description": "A brand-neutral event-driven pet companion for websites and apps.",
+  "author": {
+    "name": "Harikrishna Nair",
+    "url": "https://github.com/hkgonebad"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./config": {
+      "types": "./src/config.d.ts",
+      "default": "./src/config.js"
+    },
+    "./browser": {
+      "types": "./src/pet.d.ts",
+      "default": "./src/pet.js"
+    },
+    "./element": {
+      "types": "./src/element.d.ts",
+      "default": "./src/element.js"
+    },
+    "./behavior": {
+      "types": "./src/behavior.d.ts",
+      "default": "./src/behavior.js"
+    },
+    "./react": {
+      "types": "./src/react.d.ts",
+      "default": "./src/react.js"
+    },
+    "./motion.css": "./src/motion.css",
+    "./skin": {
+      "types": "./src/skin.d.ts",
+      "default": "./src/skin.js"
+    },
+    "./rig": {
+      "types": "./src/rig.d.ts",
+      "default": "./src/rig.js"
+    },
+    "./presets": {
+      "types": "./src/presets.d.ts",
+      "default": "./src/presets.js"
+    },
+    "./server": {
+      "types": "./src/server.d.ts",
+      "default": "./src/server.js"
+    },
+    "./settings": {
+      "types": "./src/settings.d.ts",
+      "default": "./src/settings.js"
+    },
+    "./editor": {
+      "types": "./src/editor.d.ts",
+      "default": "./src/editor.js"
+    },
+    "./guide": {
+      "types": "./src/guide.d.ts",
+      "default": "./src/guide.js"
+    },
+    "./world": {
+      "types": "./src/world.d.ts",
+      "default": "./src/world.js"
+    },
+    "./companion/core": {
+      "types": "./lib/companion/core/index.d.ts",
+      "default": "./lib/companion/core/index.js"
+    },
+    "./companion/browser": {
+      "types": "./lib/companion/browser/index.d.ts",
+      "default": "./lib/companion/browser/index.js"
+    },
+    "./companion/react": {
+      "types": "./lib/companion/react/index.d.ts",
+      "default": "./lib/companion/react/index.js"
+    },
+    "./companion/styles.css": "./src/companion/styles.css",
+    "./companion/heldMotion": {
+      "types": "./lib/companion/browser/heldMotion.d.ts",
+      "default": "./lib/companion/browser/heldMotion.js"
+    },
+    "./companion/move": {
+      "types": "./lib/companion/browser/move.d.ts",
+      "default": "./lib/companion/browser/move.js"
+    },
+    "./companion/peek": {
+      "types": "./lib/companion/browser/peek.d.ts",
+      "default": "./lib/companion/browser/peek.js"
+    },
+    "./companion/pointerLook": {
+      "types": "./lib/companion/browser/pointerLook.d.ts",
+      "default": "./lib/companion/browser/pointerLook.js"
+    },
+    "./companion/places": {
+      "types": "./lib/companion/browser/places.d.ts",
+      "default": "./lib/companion/browser/places.js"
+    },
+    "./companion/approvedAnchors": {
+      "types": "./lib/companion/browser/approvedAnchors.d.ts",
+      "default": "./lib/companion/browser/approvedAnchors.js"
+    },
+    "./companion/hostBridge": {
+      "types": "./lib/companion/browser/hostBridge.d.ts",
+      "default": "./lib/companion/browser/hostBridge.js"
+    },
+    "./companion/renderer": {
+      "types": "./lib/companion/browser/renderer.d.ts",
+      "default": "./lib/companion/browser/renderer.js"
+    },
+    "./companion/localActivities": {
+      "types": "./lib/companion/browser/localActivities.d.ts",
+      "default": "./lib/companion/browser/localActivities.js"
+    },
+    "./companion/context": {
+      "types": "./lib/companion/core/context.d.ts",
+      "default": "./lib/companion/core/context.js"
+    },
+    "./companion/preferences": {
+      "types": "./lib/companion/core/preferences.d.ts",
+      "default": "./lib/companion/core/preferences.js"
+    },
+    "./companion/state": {
+      "types": "./lib/companion/core/state.d.ts",
+      "default": "./lib/companion/core/state.js"
+    },
+    "./companion/tips": {
+      "types": "./lib/companion/core/tips.d.ts",
+      "default": "./lib/companion/core/tips.js"
+    },
+    "./companion/types": {
+      "types": "./lib/companion/core/types.d.ts",
+      "default": "./lib/companion/core/types.js"
+    },
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./command": {
+      "types": "./src/command.d.ts",
+      "default": "./src/command.js"
+    }
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "dev": "node demo/serve.js",
+    "build": "node tools/build.mjs",
+    "test": "node --test",
+    "demo": "node demo/serve.js",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.package.json --noEmit",
+    "check": "biome check . && npm run typecheck",
+    "mcp": "node tools/mcp.mjs",
+    "build:package": "tsc -p tsconfig.package.json",
+    "prepack": "npm run build:package",
+    "verify:package": "node tools/verify-package.mjs"
+  },
+  "files": [
+    "src/*.js",
+    "src/*.d.ts",
+    "src/*.css",
+    "src/companion/styles.css",
+    "lib/companion",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "docs/avatar-agent.md",
+    "docs/behavior.md",
+    "docs/engine-api.md",
+    "docs/lego-api.md",
+    "docs/page-awareness.md",
+    "docs/providers.md",
+    "docs/skin-format.md",
+    "skills",
+    "tools/mcp.mjs",
+    "tools/validate-skin.mjs",
+    "settings.example.json",
+    "server.example.json",
+    "behavior.example.json"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hkgonebad/pet.git"
+  },
+  "homepage": "https://github.com/hkgonebad/pet#readme",
+  "bugs": {
+    "url": "https://github.com/hkgonebad/pet/issues"
+  },
+  "bin": {
+    "pet-mcp": "./tools/mcp.mjs",
+    "pet-validate": "./tools/validate-skin.mjs"
+  },
+  "dependencies": {
+    "xstate": "5.19.0",
+    "@floating-ui/dom": "1.7.1",
+    "@modelcontextprotocol/server": "2.2.0",
+    "zod": "4.6.5"
+  }
+}

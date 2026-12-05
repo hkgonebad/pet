@@ -1,0 +1,57 @@
+{
+  "actions": {
+    "nod": {
+      "mood": "curious",
+      "durationMs": 1400
+    }
+  },
+  "events": {
+    "page.changed": "look",
+    "task.done": "happy",
+    "chat.error": "shy",
+    "ticket.created": "nod"
+  },
+  "hover": {
+    "cheeks": "shy",
+    "hand": "wave",
+    "body": "look",
+    "feet": "dance"
+  },
+  "regions": [
+    {
+      "name": "cheeks",
+      "left": 0.3,
+      "top": 0.1,
+      "right": 0.7,
+      "bottom": 0.3
+    },
+    {
+      "name": "hand",
+      "left": 0.7,
+      "top": 0.4,
+      "right": 1,
+      "bottom": 0.7
+    },
+    {
+      "name": "body",
+      "left": 0.3,
+      "top": 0.35,
+      "right": 0.7,
+      "bottom": 0.75
+    },
+    {
+      "name": "feet",
+      "left": 0.25,
+      "top": 0.8,
+      "right": 0.75,
+      "bottom": 1
+    }
+  ],
+  "idleAfterMs": 45000,
+  "idleAction": "rest",
+  "hoverDelayMs": 900,
+  "tapAction": "happy",
+  "repeatTapAction": "shy",
+  "repeatTapCount": 3,
+  "repeatTapWindowMs": 2500
+}
