@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Update the MCP server SDK and Zod to versions that fix dependency security advisories.
+
 ## 0.3.0
 
 - Add a plain JavaScript mount, a React component and a custom element.

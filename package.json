@@ -1,6 +1,6 @@
 {
   "name": "@hkgonebad/pet",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "A brand-neutral event-driven pet companion for websites and apps.",
   "author": {
@@ -202,9 +202,9 @@
     "pet-validate": "./tools/validate-skin.mjs"
   },
   "dependencies": {
-    "xstate": "5.19.0",
     "@floating-ui/dom": "1.7.1",
-    "@modelcontextprotocol/server": "2.2.0",
-    "zod": "4.6.5"
+    "@modelcontextprotocol/server": "2.4.0",
+    "xstate": "5.19.0",
+    "zod": "4.6.7"
   }
 }
