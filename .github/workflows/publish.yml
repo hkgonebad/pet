@@ -1,0 +1,114 @@
+name: Publish pet
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in package.json, without the v prefix
+        required: true
+        type: string
+      publish:
+        description: Publish to npm after verification
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'hkgonebad/pet' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+      integrity: ${{ steps.package.outputs.integrity }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check the release version
+        id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          manifest_version=$(node -p "require('./package.json').version")
+          if [[ "$REQUESTED_VERSION" != "$manifest_version" || ! "$REQUESTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "::error::Enter the exact version from package.json."
+            exit 1
+          fi
+          if [[ "$REQUESTED_VERSION" == *-* ]]; then
+            echo "tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: Pack and verify the npm archive
+        id: package
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          npm run verify:package
+          archive="hkgonebad-pet-${RELEASE_VERSION}.tgz"
+          integrity=$(node -e 'const data = require("node:fs").readFileSync(process.argv[1]); console.log("sha512-" + require("node:crypto").createHash("sha512").update(data).digest("base64"));' "$archive")
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+          printf 'Verified %s with integrity %s.\n' "$archive" "$integrity" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      ARCHIVE: ${{ needs.verify.outputs.archive }}
+      EXPECTED_INTEGRITY: ${{ needs.verify.outputs.integrity }}
+      DIST_TAG: ${{ needs.verify.outputs.tag }}
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - name: Publish the verified archive
+        run: |
+          actual=$(node -e 'const data = require("node:fs").readFileSync(process.argv[1]); console.log("sha512-" + require("node:crypto").createHash("sha512").update(data).digest("base64"));' "$ARCHIVE")
+          if [[ "$actual" != "$EXPECTED_INTEGRITY" ]]; then
+            echo "::error::Downloaded archive differs from the verified package."
+            exit 1
+          fi
+          npm publish "./$ARCHIVE" --access public --tag "$DIST_TAG" --ignore-scripts
+      - name: Verify the registry release
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if [[ "$(npm view "@hkgonebad/pet@$RELEASE_VERSION" dist.integrity --prefer-online)" == "$EXPECTED_INTEGRITY" ]]; then
+              echo "Published @hkgonebad/pet@$RELEASE_VERSION to $DIST_TAG." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Could not confirm the registry checksum. Check npm before retrying publication."
+          exit 1

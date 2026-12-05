@@ -7,7 +7,7 @@ description: Create or edit a sprite or joint-based skin for the hkgonebad pet l
 
 Keep the shared package responsible for behavior. Put the product's art, frame maps and action choices in its skin. Do not copy the behavior engine into the host project.
 
-1. Locate the installed `@hkgonebad/pet` package or its source checkout. Read `docs/skin-format.md`, `src/skin.d.ts` and a generated starter from `makeSkin()`. Use the installed version's format.
+1. Locate the installed `@hkgonebad/pet` package or its source checkout. Read `src/skin.d.ts`, `src/settings.d.ts` and a generated starter from `makeSkin()`. Use the installed version's format.
 2. Choose sprite art for a fixed pixel character, or a joint skin when separate hands, fingers, eyes, mouth, clothes or limbs need to move. A single bitmap has no separate bones. Human photo skins require separate transparent part images; use owned/approved references and record asset credits.
 3. Inspect the host's real chat state and controls before integration. Preserve its messages, history, forms, auth, streaming, errors and keyboard focus. Reuse `usePet` or `createPetState`; connect explicit host events. Do not add hidden browsing/input tracking.
 4. Start from the closest preset, then supply new art and a plain JSON skin. Keep parent bones before children and pivots at joints. Set sensible angle/travel limits. Include idle, wave, thinking, talking and the product's needed actions. Make face and outfit patches target real parts. Keep brand assets outside the generic package.

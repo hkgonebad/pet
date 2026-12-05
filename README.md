@@ -10,7 +10,7 @@ Package: `@hkgonebad/pet`.
 
 - Validated behavior JSON for custom mood labels, event maps, hover rectangles, idle and tap rules. See behavior.example.json.
 - Shared state engine: drag, body touch, repeat taps, weighted idle choices, cooldowns, energy, comfort, held moods, host events and chat phase priority.
-- Right-click / Shift+F10 pet menu, plus a touch-friendly Menu button. Pause movement, toggle idle moves, choose actions and reset mood or position. See [behavior and menus](docs/behavior.md).
+- Right-click / Shift+F10 pet menu, plus a touch-friendly Menu button. Pause movement, toggle idle moves, choose actions and reset mood or position.
 - React hook with saved preferences and visibility/reduced-motion handling; native browser wrapper.
 - JSON-based 2D rig: parent/child joints, bounded movement, separate fingers, face features, outfits, expressions and clips.
 - 48 original starter presets: 12 head styles × four palettes, all on a 37-joint rig.
@@ -21,7 +21,7 @@ Package: `@hkgonebad/pet`.
 - Opt-in page places, card-edge landing, throw motion and form-focus pause.
 - Validated action commands and a small offline phrase helper.
 - AI skin-making skill, code examples, prompts and a standalone validator.
-- Server-only text adapters for Chat Completions, Messages, Responses and custom SSE shapes; fixture-tested, not live-provider verified. See [provider setup](docs/providers.md).
+- Server-only text adapters for Chat Completions, Messages, Responses and custom SSE shapes; fixture-tested, not live-provider verified.
 - No provider key or network call is needed to render or animate a pet.
 
 From a source checkout:
@@ -116,5 +116,6 @@ In React, call mountRig inside an effect on a ref and return rig.destroy as clea
 
 The package supplies the engine, neutral presets and optional app adapters. Each host provides its own character art, app events, UI content and AI access. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
-- [Skin format](docs/skin-format.md), [behavior rules](docs/behavior.md), and [page awareness](docs/page-awareness.md)
-- [API, MCP and AI setup](docs/engine-api.md), [package APIs](docs/lego-api.md), and [AI skin guide](docs/avatar-agent.md)
+For the skin and behavior formats, see [skin types](src/skin.d.ts), [behavior types](src/settings.d.ts), and [example settings](behavior.example.json). The [skin-making skill](skills/make-pet-skin/SKILL.md) shows how to validate custom art.
+
+Run `pet-mcp` from an installed package to start the stdio MCP server, or use `npm run mcp` from a source checkout. See [publishing](https://github.com/hkgonebad/pet/blob/main/.github/PUBLISHING.md) for the release workflow.

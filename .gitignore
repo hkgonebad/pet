@@ -21,12 +21,7 @@ AGENTS.md
 /demo/*
 !/demo/embed.html
 !/demo/serve.js
-/docs/character-research.md
-/docs/gallery-audit.md
-/docs/open-source-pets.md
-/docs/release.md
-/docs/research.md
-/docs/roadmap.md
+/docs/
 /test/attention.test.js
 /test/characters.test.js
 /test/fixtures/
