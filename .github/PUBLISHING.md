@@ -23,7 +23,7 @@ Account 2FA stays enabled. With direct trusted publishing, npm authenticates the
 
 ## Preview the release on main
 
-After pushing the workflow, open **Actions → Publish pet → Run workflow** and choose `main`. Enter the version in `package.json` and set **mode** to **preview**. For the first patched release, enter `0.3.1`. The verify job should pass and attach the `npm-package` archive. The publish and confirmation jobs should be skipped. Preview checks the current source and creates a downloadable archive. It does not use npm Trusted Publishing.
+Open **Actions → Publish pet → Run workflow** and choose `main`. Enter the version already committed in `package.json` on that branch, without a `v` prefix. Set **mode** to **preview**. The verify job should pass and attach the `npm-package` archive. Preview checks the current source and creates a downloadable archive without using npm Trusted Publishing.
 
 You can run this preview before configuring Trusted Publishing. npm requires the first successful publish within two days of creating a new trusted publisher. Create the connection when the next version is ready to publish.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Add a `blocked` state for companions waiting for user input.
+- Keep companion visibility accurate while suspended and track shown tips for dismissal and cooldowns.
+- Add local Studio AI provider settings with connection tests and encrypted storage.
+
 ## 0.3.1
 
 - Update the MCP server SDK and Zod to versions that fix dependency security advisories.
