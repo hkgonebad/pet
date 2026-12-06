@@ -621,7 +621,9 @@ export function createBrowserPet(config: PetConfig): PetController {
     return context.actionIds;
   }
   function showPanel(
-    text = `I'm ${displayName}. I can help with this page.`,
+    text = context.phase === "blocked"
+      ? "This task needs your help before it can continue."
+      : `I'm ${displayName}. I can help with this page.`,
     type: BubbleContent["type"] = "panel",
     allowAsk = false,
   ): void {
@@ -1365,6 +1367,7 @@ export function createBrowserPet(config: PetConfig): PetController {
     behavior.suspend(
       activityBusy ||
         !!drag ||
+        context.phase === "blocked" ||
         pauseReasons.size > 0 ||
         (snapshot.context.help !== "closed" && !renderer.isPassiveBubble()),
     );
@@ -1377,6 +1380,7 @@ export function createBrowserPet(config: PetConfig): PetController {
     if (
       preferences.motionPaused ||
       activityBusy ||
+      context.phase === "blocked" ||
       pauseReasons.has("reduced-motion") ||
       snapshot.value !== "visible"
     )
@@ -1385,7 +1389,7 @@ export function createBrowserPet(config: PetConfig): PetController {
     if (snapshot.context.body !== previousBody) {
       previousBody = snapshot.context.body;
       const body = snapshot.context.body;
-      if (body !== "happy" && body !== "concerned")
+      if (body !== "happy" && (body !== "concerned" || context.phase === "blocked"))
         renderer.renderPose(
           body === "sleeping"
             ? "sleep"
@@ -1414,7 +1418,7 @@ export function createBrowserPet(config: PetConfig): PetController {
     const state = behavior.getSnapshot();
     if (state.action === "happy" || state.action === "concerned") renderer.renderPose(state.action);
     else if (previousAction === "happy" || previousAction === "concerned")
-      renderer.renderPose("idle");
+      renderer.renderPose(context.phase === "blocked" ? "concerned" : "idle");
     previousAction = state.action;
   });
   actor.subscribe(sync);
@@ -1425,7 +1429,7 @@ export function createBrowserPet(config: PetConfig): PetController {
   window.addEventListener("pointermove", onCursorMove, { passive: true });
   window.addEventListener("blur", onCursorLeave);
   document.documentElement.addEventListener("pointerleave", onCursorLeave);
-  renderer.renderPose("idle");
+  renderer.renderPose(context.phase === "blocked" ? "concerned" : "idle");
   const delay = config.appearanceDelayMs ?? (config.hostId.includes("docs") ? 12000 : 8000);
   function scheduleEntrance(): void {
     if (entranceTimer || appeared || destroyed || preferences.hidden || context.phase === "loading")
@@ -1439,7 +1443,7 @@ export function createBrowserPet(config: PetConfig): PetController {
         void requestPlacement().then((ok) => {
           if (destroyed || ok === undefined) return;
           sync(actor.getSnapshot());
-          if (ok && preferences.firstVisit) {
+          if (ok && preferences.firstVisit && context.phase !== "blocked") {
             renderer.showBubble(
               {
                 text: `I'm ${displayName}. Drag me to move. Click me for help with this page.`,
@@ -1481,6 +1485,8 @@ export function createBrowserPet(config: PetConfig): PetController {
                 }
               }
               if (
+                (context.phase === "ready" || context.phase === "empty") &&
+                actor.getSnapshot().value === "visible" &&
                 appeared &&
                 !activityBusy &&
                 !renderer.isBubbleOpen() &&
@@ -1499,16 +1505,22 @@ export function createBrowserPet(config: PetConfig): PetController {
                   context.hostId.includes("docs"),
                 );
                 if (tip) {
-                  tipStates.set(tip.id, { ruleId: tip.id, shownAt: Date.now(), dismissed: false });
                   sendMachine({ type: "TIP_READY", tipId: tip.id, content: tip.content });
-                  renderer.showBubble(
-                    {
-                      text: tip.content,
-                      type: "tip",
-                      actions: [{ id: "show-tips", label: "Show tips" }],
-                    },
-                    renderer.petAnchor,
-                  );
+                  if (actor.getSnapshot().context.currentTipId === tip.id) {
+                    tipStates.set(tip.id, {
+                      ruleId: tip.id,
+                      shownAt: Date.now(),
+                      dismissed: false,
+                    });
+                    renderer.showBubble(
+                      {
+                        text: tip.content,
+                        type: "tip",
+                        actions: [{ id: "show-tips", label: "Show tips" }],
+                      },
+                      renderer.petAnchor,
+                    );
+                  }
                 }
               }
               scheduleActivity();
@@ -1598,6 +1610,8 @@ export function createBrowserPet(config: PetConfig): PetController {
         aiAbort?.abort();
         activeRequestId += 1;
         // A new page stops old actions, not the user's current placement.
+        cancelActivity(false);
+      } else if (context.phase !== "blocked" && valid.phase === "blocked") {
         cancelActivity(false);
       }
       const phaseChanged = context.phase !== valid.phase;

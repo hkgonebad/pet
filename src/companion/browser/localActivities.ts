@@ -148,7 +148,7 @@ export function pickLocalActivity(
   lastId: string | undefined,
   random: number,
 ): LocalActivity | undefined {
-  if (phase === "loading" || phase === "running" || phase === "error") return;
+  if (phase !== "ready" && phase !== "empty") return;
   const choices = localActivities.filter((activity) => activity.auto && activity.id !== lastId);
   const sample = Number.isFinite(random) ? Math.max(0, Math.min(0.999999, random)) : 0;
   return choices[Math.floor(sample * choices.length)];

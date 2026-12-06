@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; form-action 'none'; base-uri 'none'">
+    <title>AI settings | Pet Studio</title>
+    <link rel="stylesheet" href="./demo/ai-settings.css">
+    <script type="module" src="./demo/ai-settings.js"></script>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="./#editor">← Back to Pet Studio</a>
+      <header>
+        <h1>AI settings</h1>
+        <p>Connect a model to draft changes to your pet.</p>
+      </header>
+      <form id="settings" autocomplete="off">
+        <p id="connection">Checking server settings…</p>
+        <fieldset disabled>
+          <label for="provider">Provider</label>
+          <select id="provider">
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="custom">Custom endpoint</option>
+          </select>
+          <div id="custom" hidden>
+            <label for="protocol">API format</label>
+            <select id="protocol">
+              <option value="chat-completions">OpenAI Chat Completions</option>
+              <option value="responses">OpenAI Responses</option>
+              <option value="messages">Anthropic Messages</option>
+            </select>
+            <label for="endpoint">Endpoint URL</label>
+            <input id="endpoint" type="url" maxlength="2048" spellcheck="false" placeholder="https://example.com/v1/chat/completions" aria-describedby="endpoint-help">
+            <p class="hint" id="endpoint-help">Use the full streaming API URL. Local endpoints can use HTTP.</p>
+          </div>
+          <label for="model">Model ID</label>
+          <input id="model" type="text" required maxlength="200" spellcheck="false" placeholder="Exact model ID from your provider">
+          <label for="key">API key</label>
+          <input id="key" type="password" maxlength="4096" autocomplete="new-password" aria-describedby="key-help">
+          <p class="hint" id="key-help">Leave blank if this endpoint needs no key.</p>
+          <div class="actions">
+            <button type="submit" value="test">Test connection</button>
+            <button type="submit" value="save" class="primary">Save provider</button>
+          </div>
+          <button type="button" id="disconnect" class="text-button" hidden>Remove saved provider</button>
+          <p class="hint" id="storage-help"></p>
+        </fieldset>
+        <p id="status" role="status"></p>
+      </form>
+    </main>
+  </body>
+</html>

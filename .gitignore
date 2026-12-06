@@ -3,6 +3,7 @@ dist/
 .env
 .env.*
 !.env.example
+/server.local.json
 lib/
 *.tgz
 .pack-check/
@@ -21,6 +22,11 @@ AGENTS.md
 /demo/*
 !/demo/embed.html
 !/demo/serve.js
+!/demo/ai-settings.html
+!/demo/ai-settings.css
+!/demo/ai-settings.js
+!/demo/provider-settings.js
+!/demo/provider-store.js
 /docs/
 /test/attention.test.js
 /test/characters.test.js

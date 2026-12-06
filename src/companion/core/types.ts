@@ -15,7 +15,7 @@ export type PetBody =
 
 export type PetHelp = "closed" | "tip" | "panel" | "asking" | "answer" | "unavailable";
 
-export type PetPhase = "loading" | "ready" | "running" | "empty" | "error";
+export type PetPhase = "loading" | "ready" | "running" | "blocked" | "empty" | "error";
 
 export type MovementMode = "roam" | "dock";
 export type PetActivityPhase =

@@ -1,0 +1,149 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #101110;
+  color: #f2f4ed;
+  --muted: #b0b5a9;
+  --accent: #ccff64;
+  --line: #42483c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: min(100% - 2rem, 36rem);
+  margin: clamp(1.25rem, 5vw, 4rem) auto;
+}
+
+.back,
+.text-button {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+header {
+  margin: 1.75rem 0 1.5rem;
+}
+
+h1 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(2rem, 7vw, 3rem);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+header p,
+.hint {
+  color: var(--muted);
+}
+
+form {
+  background: #1a1c18;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: clamp(1rem, 4vw, 1.6rem);
+}
+
+#connection {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.8rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+label {
+  display: block;
+  margin: 1rem 0 0.4rem;
+  font-weight: 600;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: #11130f;
+  color: inherit;
+}
+
+input,
+select {
+  width: 100%;
+}
+
+input::placeholder {
+  color: #9da295;
+}
+
+.hint {
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.actions button {
+  flex: 1 1 11rem;
+  font-weight: 650;
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #161c0f;
+}
+
+.text-button {
+  background: transparent;
+  padding-inline: 0;
+  margin-top: 0.35rem;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+button:enabled {
+  cursor: pointer;
+}
+
+:disabled {
+  opacity: 0.65;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+#status:not(:empty) {
+  margin-top: 0.8rem;
+}
+
+#status[data-error] {
+  color: #ffb3a9;
+}

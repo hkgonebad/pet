@@ -89,10 +89,12 @@ export const petMachine = setup({
     isVisible: ({ context }) => context.visibility === "visible",
     isSuspended: ({ context }) => context.visibility === "suspended",
     canShowTip: ({ context }) =>
+      context.help === "closed" &&
+      (context.pageContext.phase === "ready" || context.pageContext.phase === "empty") &&
       context.preferences.tips &&
       !context.preferences.hidden &&
       !context.preferences.motionPaused &&
-      !context.suppressed.tips &&
+      !Object.values(context.suppressed).some(Boolean) &&
       context.tipCount < 3 &&
       Date.now() - context.lastTipTime > FIVE_MINUTES,
     helpClosed: ({ context }) => context.help === "closed",
@@ -104,16 +106,9 @@ export const petMachine = setup({
     },
   },
   actions: {
-    setVisibility: assign({
-      visibility: ({ event }) => {
-        if (event.type === "HIDE") return "hidden";
-        if (event.type === "SHOW") return "visible";
-        if (event.type === "SUSPEND") return "suspended";
-        if (event.type === "TAB_HIDDEN") return "suspended";
-        if (event.type === "TAB_VISIBLE") return "visible";
-        return "visible";
-      },
-    }),
+    markVisible: assign({ visibility: "visible" }),
+    markHidden: assign({ visibility: "hidden" }),
+    markSuspended: assign({ visibility: "suspended" }),
     setBody: assign({
       body: ({ event }) => {
         if (event.type === "TASK_COMPLETED") return "happy";
@@ -134,7 +129,8 @@ export const petMachine = setup({
       body: ({ event, context }) => {
         if (event.type !== "SET_CONTEXT") return context.body;
         if (event.ctx.phase === "running") return "focused";
-        if (event.ctx.phase === "error") return "concerned";
+        if (event.ctx.phase === "error" || event.ctx.phase === "blocked") return "concerned";
+        if (context.body === "concerned" && context.pageContext.phase === "blocked") return "idle";
         return context.body === "focused" ? "idle" : context.body;
       },
     }),
@@ -215,7 +211,7 @@ export const petMachine = setup({
     preferences: input.preferences,
     layout: input.layout,
     visibility: "waiting",
-    body: "idle",
+    body: input.pageContext.phase === "blocked" ? "concerned" : "idle",
     help: "closed",
     suppressed: {},
     lastTipTime: 0,
@@ -236,41 +232,32 @@ export const petMachine = setup({
           guard: "hasPageContext",
         },
         SET_CONTEXT: {
-          actions: ["updateContext", "setBodyFromContext"],
+          actions: ["setBodyFromContext", "updateContext"],
         },
         SET_LAYOUT: { actions: "updateLayout" },
         SET_PREFS: { actions: "updatePrefs" },
         SET_SUPPRESSED: { actions: "setSuppressed" },
-        SHOW: { target: "visible", actions: "setVisibility" },
-        HIDE: { target: "hidden", actions: "setVisibility" },
-        SUSPEND: { target: "suspended", actions: "setVisibility" },
+        SHOW: "visible",
+        HIDE: "hidden",
+        SUSPEND: "suspended",
         DESTROY: "destroyed",
       },
     },
     visible: {
-      entry: "setVisibility",
+      entry: "markVisible",
       on: {
-        DRAG_START: { target: "held" },
-        HIDE: {
-          target: "hidden",
-          actions: "setVisibility",
-        },
-        SUSPEND: {
-          target: "suspended",
-          actions: "setVisibility",
-        },
-        TAB_HIDDEN: {
-          target: "suspended",
-          actions: "setVisibility",
-        },
+        DRAG_START: "held",
+        HIDE: "hidden",
+        SUSPEND: "suspended",
+        TAB_HIDDEN: "suspended",
         PET_CLICKED: [
           {
             guard: "helpClosed",
-            actions: ["openPanel", "setVisibility"],
+            actions: "openPanel",
           },
         ],
         PET_PAT: {
-          actions: ["setBody", "setVisibility"],
+          actions: "setBody",
         },
         BUBBLE_DISMISS: {
           actions: "closeHelp",
@@ -279,28 +266,23 @@ export const petMachine = setup({
           guard: "helpClosed",
           actions: "openPanel",
         },
+        TIP_READY: {
+          guard: "canShowTip",
+          actions: "showTip",
+        },
         TASK_COMPLETED: {
-          actions: ["setBody", "setVisibility"],
+          actions: "setBody",
         },
         TASK_FAILED: {
-          actions: ["setBody", "setVisibility"],
+          actions: "setBody",
         },
-        TASK_STARTED: { actions: ["setBody", "setVisibility"] },
+        TASK_STARTED: { actions: "setBody" },
         PAGE_CHANGED: { actions: "setBody" },
-        OVERLAY_OPEN: {
-          target: "suspended",
-          actions: "setVisibility",
-        },
-        TEXT_ENTRY_START: {
-          target: "suspended",
-          actions: "setVisibility",
-        },
-        PRINT_START: {
-          target: "suspended",
-          actions: "setVisibility",
-        },
+        OVERLAY_OPEN: "suspended",
+        TEXT_ENTRY_START: "suspended",
+        PRINT_START: "suspended",
         SET_CONTEXT: {
-          actions: ["updateContext", "setBodyFromContext"],
+          actions: ["setBodyFromContext", "updateContext"],
         },
         SET_LAYOUT: {
           actions: "updateLayout",
@@ -315,13 +297,13 @@ export const petMachine = setup({
       },
     },
     held: {
-      entry: "setVisibility",
+      entry: "markVisible",
       on: {
-        DRAG_END: { target: "visible" },
-        HIDE: { target: "hidden", actions: "setVisibility" },
-        SUSPEND: { target: "suspended", actions: "setVisibility" },
-        TAB_HIDDEN: { target: "suspended", actions: "setVisibility" },
-        SET_CONTEXT: { actions: ["updateContext", "setBodyFromContext"] },
+        DRAG_END: "visible",
+        HIDE: "hidden",
+        SUSPEND: "suspended",
+        TAB_HIDDEN: "suspended",
+        SET_CONTEXT: { actions: ["setBodyFromContext", "updateContext"] },
         SET_LAYOUT: { actions: "updateLayout" },
         SET_PREFS: { actions: "updatePrefs" },
         SET_SUPPRESSED: { actions: "setSuppressed" },
@@ -329,50 +311,33 @@ export const petMachine = setup({
       },
     },
     hidden: {
-      entry: "setVisibility",
+      entry: "markHidden",
       on: {
-        SHOW: {
-          target: "visible",
-          actions: "setVisibility",
-        },
+        SHOW: "visible",
         SET_PREFS: { actions: "updatePrefs" },
-        SET_CONTEXT: { actions: ["updateContext", "setBodyFromContext"] },
+        SET_CONTEXT: { actions: ["setBodyFromContext", "updateContext"] },
         SET_LAYOUT: { actions: "updateLayout" },
         SET_SUPPRESSED: { actions: "setSuppressed" },
         DESTROY: "destroyed",
       },
     },
     suspended: {
-      entry: "setVisibility",
+      entry: "markSuspended",
       on: {
-        RESUME: {
-          target: "visible",
-          actions: "setVisibility",
-        },
-        TAB_VISIBLE: {
-          target: "visible",
-          actions: "setVisibility",
-        },
-        OVERLAY_CLOSE: {
-          target: "visible",
-          actions: "setVisibility",
-        },
-        TEXT_ENTRY_END: {
-          target: "visible",
-          actions: "setVisibility",
-        },
-        PRINT_END: {
-          target: "visible",
-          actions: "setVisibility",
-        },
+        HIDE: "hidden",
+        RESUME: "visible",
+        TAB_VISIBLE: "visible",
+        OVERLAY_CLOSE: "visible",
+        TEXT_ENTRY_END: "visible",
+        PRINT_END: "visible",
         DESTROY: "destroyed",
         SET_PREFS: { actions: "updatePrefs" },
-        SET_CONTEXT: { actions: ["updateContext", "setBodyFromContext"] },
+        SET_CONTEXT: { actions: ["setBodyFromContext", "updateContext"] },
         SET_LAYOUT: { actions: "updateLayout" },
         SET_SUPPRESSED: { actions: "setSuppressed" },
-        TASK_STARTED: { actions: ["setBody", "setVisibility"] },
-        TASK_COMPLETED: { actions: ["setBody", "setVisibility"] },
-        TASK_FAILED: { actions: ["setBody", "setVisibility"] },
+        TASK_STARTED: { actions: "setBody" },
+        TASK_COMPLETED: { actions: "setBody" },
+        TASK_FAILED: { actions: "setBody" },
       },
     },
     destroyed: {

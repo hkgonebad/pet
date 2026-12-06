@@ -1,11 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { draftSkin } from "../src/edit-server.js";
 import { addJoint, blankSkin, imageSkin, removeJoint, spriteSkin } from "../src/editor.js";
 import { editGuide } from "../src/guide.js";
 import { makeSkin, presets } from "../src/presets.js";
 import { readSkin } from "../src/skin.js";
 import { hasGallery, siteFiles } from "../tools/site-files.mjs";
+import {
+  changeStudioProvider,
+  draftWithStudioProvider,
+  loadStudioProvider,
+  studioProviderStatus,
+} from "./provider-settings.js";
 
 const { characters, makeCharacter } = hasGallery
   ? await import("./characters.js")
@@ -21,6 +26,7 @@ const types = {
   json: "application/json",
 };
 const port = Number(process.env.PORT || 4321);
+await loadStudioProvider();
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (path.startsWith("/api/")) {
@@ -41,33 +47,36 @@ const server = createServer(async (req, res) => {
     )
       return send(403, { error: "Use the local pet page or a local API client." });
     try {
+      if (req.method === "GET" && path === "/api/ai/settings")
+        return send(200, studioProviderStatus());
       if (req.method === "GET" && path === "/api/guide") return send(200, { guide: editGuide });
       if (req.method === "GET" && path === "/api/characters")
         return send(200, {
           characters: characters.map(({ id, name, category }) => ({ id, name, category })),
         });
-      if (req.method !== "POST" || !["/api/ai", "/api/pet"].includes(path))
+      if (req.method !== "POST" || !["/api/ai", "/api/ai/settings", "/api/pet"].includes(path))
         return send(404, { error: "Unknown pet endpoint." });
-      if (!req.headers["content-type"]?.startsWith("application/json"))
+      if (path === "/api/ai/settings" && req.headers.origin !== `http://${req.headers.host}`)
+        return send(403, { error: "Open AI settings from this local studio." });
+      if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json")
         return send(415, { error: "Send application/json." });
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 1200000) return send(413, { error: "Request exceeds 1.2 MB." });
+        if (size > (path === "/api/ai/settings" ? 16384 : 1200000))
+          return send(413, { error: "Request is too large." });
         chunks.push(chunk);
       }
       const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (!input || typeof input !== "object" || Array.isArray(input))
         throw new TypeError("Send a JSON object.");
+      if (path === "/api/ai/settings") return send(200, await changeStudioProvider(input));
       if (path === "/api/ai") {
-        if (!process.env.PET_AI_CONFIG)
-          return send(503, {
-            error:
-              "Set PET_AI_CONFIG to your server config file and set its API key environment variable, then restart the server. Or use Copy AI prompt.",
-          });
-        const config = JSON.parse(await readFile(process.env.PET_AI_CONFIG, "utf8"));
-        return send(200, { skin: await draftSkin(config, input) });
+        const skin = await draftWithStudioProvider(input);
+        if (!skin)
+          return send(503, { error: "Connect a provider in AI settings or use Copy AI prompt." });
+        return send(200, { skin });
       }
       const { operation, skin, id, parent, shape } = input;
       let result;
@@ -104,9 +113,11 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       return send(400, {
         error:
-          path === "/api/ai"
-            ? `AI draft failed: ${error instanceof SyntaxError ? "The provider did not return valid skin JSON." : error.message}`
-            : error.message,
+          path === "/api/ai/settings" && error instanceof SyntaxError
+            ? "Invalid JSON in the request or provider stream."
+            : path === "/api/ai"
+              ? `AI draft failed: ${error instanceof SyntaxError ? "The provider did not return valid skin JSON." : error.message}`
+              : error.message,
       });
     }
   }
@@ -122,6 +133,12 @@ const server = createServer(async (req, res) => {
       "Content-Type": `${types[file.split(".").pop()]}; charset=utf-8`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
+      ...(file === "demo/ai-settings.html"
+        ? {
+            "Content-Security-Policy":
+              "default-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+          }
+        : {}),
     });
     res.end(req.method === "HEAD" ? undefined : body);
   } catch {

@@ -6,6 +6,8 @@ A brand-neutral pet library by [hkgonebad — Harikrishna Nair](https://github.c
 
 Package: `@hkgonebad/pet`.
 
+![Pet Studio preview with the original HK mascot on the stage](screenshots/pet-studio.webp)
+
 ## Working now
 
 - Validated behavior JSON for custom mood labels, event maps, hover rectangles, idle and tap rules. See behavior.example.json.
@@ -33,6 +35,18 @@ npm run demo
 ```
 
 Open http://127.0.0.1:4321. Requires Node 24+. React 19 is an optional peer, used only by the React entry.
+
+## Connect your own AI
+
+![Pet Studio AI settings with provider, model, API key and connection test controls](screenshots/ai-settings.webp)
+
+In the local studio, open **AI settings** and pick **OpenAI**, **Anthropic**, or **Custom endpoint**. Enter the model ID and an API key if your endpoint requires one. Click **Test connection**, then **Save provider**. Custom endpoints must stream one of the formats listed on the screen.
+
+On Windows, the local server encrypts saved settings for the Windows account running Pet Studio. On macOS and Linux, set `PET_STUDIO_SECRET` in the server environment to enable encrypted saving. Generate it once with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and reuse it on restart. Without it, the screen offers **Save for this session**. **Remove saved provider** deletes the stored connection.
+
+The encrypted file lives in `pet-studio/provider.enc` under `%LOCALAPPDATA%` on Windows or `${XDG_CONFIG_HOME:-~/.config}` on macOS and Linux. The Studio server owns this file. The npm engine has no database or storage setup.
+
+For repeatable setup, copy `server.example.json` to a private file, enter your endpoint, API format and model, and set `PET_AI_CONFIG` to the file path. Set the key in the environment variable named in the config (usually `PET_API_KEY`). To load these variables from a local, untracked `.env` file, start with `node --env-file=.env demo/serve.js`. For deployments, supply them through your hosting platform's secret settings.
 
 ## Quick start
 
@@ -115,6 +129,10 @@ In React, call mountRig inside an effect on a ref and return rig.destroy as clea
 ## Integrate your own character
 
 The package supplies the engine, neutral presets and optional app adapters. Each host provides its own character art, app events, UI content and AI access. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+
+Use `@hkgonebad/pet/react` when your app already owns the pet UI. For a floating browser companion with its own controls, use `@hkgonebad/pet/companion/react` or `createBrowserPet` from `@hkgonebad/pet/companion/browser`.
+
+For a quiet companion, pass `preferences: { movement: "dock", tips: false, firstVisit: false }` at setup. The host can call `controller.setContext({ ...context, phase: "blocked" })` when a task needs input. Set the phase to `running` or `ready` when work continues.
 
 For the skin and behavior formats, see [skin types](src/skin.d.ts), [behavior types](src/settings.d.ts), and [example settings](behavior.example.json). The [skin-making skill](skills/make-pet-skin/SKILL.md) shows how to validate custom art.
 

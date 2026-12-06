@@ -1,14 +1,24 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { request as httpRequest } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer, request as httpRequest } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 import { hasGallery } from "../tools/site-files.mjs";
 
-test("local API builds skins, rejects cross-site requests and keeps server files private", async (t) => {
+async function startStudio(t, settingsFile, secret) {
   const child = spawn(process.execPath, ["demo/serve.js"], {
     cwd: new URL("..", import.meta.url),
-    env: { ...process.env, PORT: "0", PET_AI_CONFIG: "" },
+    env: {
+      ...process.env,
+      PORT: "0",
+      PET_AI_CONFIG: "",
+      PET_STUDIO_SETTINGS_FILE: settingsFile,
+      PET_STUDIO_SECRET: secret,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   t.after(() => child.kill());
@@ -22,6 +32,25 @@ test("local API builds skins, rejects cross-site requests and keeps server files
     });
     child.once("error", reject);
   });
+  return {
+    url,
+    async stop() {
+      const done = once(child, "exit");
+      child.kill();
+      await done;
+    },
+  };
+}
+
+test("local API builds skins, guards access and restores encrypted provider settings", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pet-studio-test-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const settingsFile = join(dir, "provider.enc");
+  // Exercise Windows account protection on Windows and the server secret on Linux/macOS.
+  const secret = process.platform === "win32" ? "" : "a".repeat(64);
+  const first = await startStudio(t, settingsFile, secret);
+  let { url } = first;
+  const noProvider = { source: "none", storage: "persistent", unreadable: false };
   const post = (path, body, headers = {}) =>
     fetch(url + path, {
       method: "POST",
@@ -54,7 +83,99 @@ test("local API builds skins, rejects cross-site requests and keeps server files
   assert.equal(hostStatus, 403);
   const noKey = await post("/api/ai", { skin, request: "Change colour" });
   assert.equal(noKey.status, 503);
+  const settings = "/api/ai/settings";
+  const change = (input) => post(settings, input, { origin: url });
+  const savedSettings = () => fetch(url + settings).then((response) => response.json());
+  assert.deepEqual(await savedSettings(), noProvider);
+  assert.equal((await post(settings, { operation: "disconnect" })).status, 403);
+  assert.equal(
+    (await post(settings, { operation: "disconnect" }, { origin: "https://example.com" })).status,
+    403,
+  );
+
+  const requests = [];
+  const provider = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    requests.push({ auth: req.headers.authorization, path: req.url, body });
+    if (body.model === "denied") {
+      res.writeHead(401).end("Private provider response");
+      return;
+    }
+    const reply = body.instructions
+      ? JSON.stringify({ ...JSON.parse(body.input[0].content).skin, name: "Reviewed draft" })
+      : "OK";
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: reply })}\n\ndata: {"type":"response.completed"}\n\n`,
+    );
+  });
+  t.after(() => provider.close());
+  await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
+  const endpoint = `http://127.0.0.1:${provider.address().port}/v1/responses`;
+  const config = { protocol: "responses", endpoint, model: "test-model", key: "test-secret" };
+  const invalid = await change({ ...config, operation: "save", endpoint: "http://example.com" });
+  assert.equal(invalid.status, 400);
+  const denied = await change({ ...config, operation: "test", model: "denied" });
+  assert.equal(denied.status, 400);
+  assert.deepEqual(await denied.json(), { error: "Provider request failed (HTTP 401)." });
+  const checked = await change({ ...config, operation: "test" });
+  assert.equal(checked.status, 200);
+  assert.deepEqual(await checked.json(), { connected: true });
+  assert.equal(requests[1].auth, "Bearer test-secret");
+  assert.equal(requests[1].body.model, "test-model");
+  assert.equal(requests[1].body.stream, true);
+  assert.equal(
+    Object.hasOwn(requests[1].body, "instructions") && !!requests[1].body.instructions,
+    false,
+  );
+  assert.deepEqual(await savedSettings(), noProvider);
+
+  const saved = await change({ ...config, operation: "save" });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.headers.get("cache-control"), "no-store");
+  const expectedSettings = {
+    source: "saved",
+    storage: "persistent",
+    protocol: "responses",
+    endpoint,
+    model: "test-model",
+  };
+  assert.deepEqual(await saved.json(), expectedSettings);
+  assert.deepEqual(await savedSettings(), expectedSettings);
+  assert.equal(requests.length, 2, "Saving must not contact the provider");
+  const encrypted = await readFile(settingsFile);
+  for (const value of [config.key, config.model, config.endpoint])
+    assert.ok(!encrypted.includes(value));
+  await first.stop();
+  const restarted = await startStudio(t, settingsFile, secret);
+  url = restarted.url;
+  assert.deepEqual(await savedSettings(), expectedSettings);
+  assert.equal(requests.length, 2, "Restarting must not contact the provider");
+  const draft = await post("/api/ai", { skin, request: "Change name" });
+  assert.equal(draft.status, 200);
+  assert.equal((await draft.json()).skin.name, "Reviewed draft");
+  assert.equal(requests[2].auth, "Bearer test-secret");
+
+  const retained = await change({ ...config, operation: "test", key: "" });
+  assert.equal(retained.status, 200);
+  assert.equal(requests[3].auth, "Bearer test-secret");
+  const otherEndpoint = await change({
+    ...config,
+    operation: "test",
+    endpoint: `${endpoint}-other`,
+    key: "",
+  });
+  assert.equal(otherEndpoint.status, 200);
+  assert.equal(requests[4].path, "/v1/responses-other");
+  assert.equal(requests[4].auth, undefined);
+  assert.deepEqual(await (await change({ operation: "disconnect" })).json(), noProvider);
+  await assert.rejects(readFile(settingsFile), { code: "ENOENT" });
+  assert.equal((await post("/api/ai", { skin, request: "Change name" })).status, 503);
   for (const path of [
+    "/demo/provider-settings.js",
+    "/demo/provider-store.js",
     "/src/server.js",
     "/src/edit-server.js",
     "/server.example.json",
@@ -62,6 +183,13 @@ test("local API builds skins, rejects cross-site requests and keeps server files
     "/tools/mcp.mjs",
   ])
     assert.equal((await fetch(url + path)).status, 404);
-  for (const path of ["/src/editor.js", "/embed.html", "/api/guide"])
+  for (const path of [
+    "/src/editor.js",
+    "/embed.html",
+    "/api/guide",
+    "/ai-settings.html",
+    "/demo/ai-settings.css",
+    "/demo/ai-settings.js",
+  ])
     assert.equal((await fetch(url + path)).status, 200);
 });

@@ -1,6 +1,6 @@
 import type { PetContext, PetPhase } from "./types.js";
 
-const VALID_PHASES: PetPhase[] = ["loading", "ready", "running", "empty", "error"];
+const VALID_PHASES: PetPhase[] = ["loading", "ready", "running", "blocked", "empty", "error"];
 const MAX_FACT_KEY_LENGTH = 64;
 const MAX_FACT_VALUE_STRING_LENGTH = 256;
 const MAX_FACTS = 50;
