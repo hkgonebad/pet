@@ -600,9 +600,11 @@ try {
     await page.locator("#list button").last().click();
     assert.equal((await current()).id, "second");
     assert(await page.locator("#share").isHidden());
-    await page.locator("#collection").selectOption("starters");
+    const starters = page.getByRole("radio", { name: /Starters/ });
+    const fan = page.getByRole("radio", { name: /Fan gallery/ });
+    await starters.check();
     assert.equal(await page.locator("#list button").count(), 56);
-    await page.locator("#collection").selectOption("pack");
+    await page.getByRole("radio", { name: /pets \(2\)/ }).check();
     assert.equal((await current()).id, "first");
     await page.locator("#list button").last().click();
     await page.locator("#import").click();
@@ -648,11 +650,80 @@ try {
       (pages ? "http://pet.test/pet/" : "http://pet.test/studio.html") + "#pet=cheshire-cat",
     );
     await page.locator("#name").getByText("Cheshire Cat", { exact: true }).waitFor();
-    await page.locator("#collection").selectOption("fan");
+    assert.equal(await page.getByRole("radio").count(), 2);
+    const packPath = "**/packs/pet-moves-102.zip";
+    const pending = Promise.withResolvers();
+    await page.route(packPath, (route) => pending.resolve(route), { times: 1 });
+    await fan.check();
+    await page.locator("#list[aria-busy]").waitFor();
+    const delayed = await pending.promise;
+    assert.equal(await page.locator("#list").getAttribute("aria-busy"), "true");
+    await starters.check();
+    await delayed.fulfill({ contentType: "application/zip", body: testPack });
+    assert.equal(await page.locator("#list").getAttribute("aria-busy"), null);
+    assert.equal((await current()).id, "cheshire-cat");
+    await page.route(packPath, (route) => route.fulfill({ status: 404 }), { times: 1 });
+    await starters.press("ArrowRight");
+    await page.locator("#status[data-error=true]").waitFor();
+    assert(await starters.isChecked());
+    assert.equal((await current()).id, "cheshire-cat");
+    assert.equal(await page.locator("#list button").count(), 56);
+    await starters.press("ArrowRight");
     await page.locator('#list button[value="ref-zoro"]').waitFor({ state: "attached" });
     assert.equal(await page.locator("#list button").count(), 102);
+    assert(await fan.isChecked());
+    assert(await fan.evaluate((input) => document.activeElement === input));
+    assert.equal(await page.locator('#list button[tabindex="0"]').count(), 1);
+    const first = page.locator("#list button").first();
+    await first.press("ArrowRight");
+    assert(
+      await page
+        .locator("#list button")
+        .nth(1)
+        .evaluate((button) => button === document.activeElement),
+    );
+    assert.equal((await current()).id, await first.getAttribute("value"));
+    await page.locator("#undo").click();
+    assert(await starters.isChecked());
+    assert.equal(await page.locator("#list button").count(), 56);
+    assert.equal(
+      await page.locator("#list [aria-pressed=true]").getAttribute("value"),
+      "cheshire-cat",
+    );
+    await fan.check();
+    await page.locator('#list button[value="ref-zoro"]').waitFor({ state: "attached" });
+    await page.locator("#next").click();
+    assert.equal(
+      (await current()).id,
+      await page.locator("#list button").nth(1).getAttribute("value"),
+    );
+    await page.locator("#prev").click();
+    assert.equal(
+      (await current()).id,
+      await page.locator("#list button").first().getAttribute("value"),
+    );
+    await page.locator("#search").fill("zzzzzzz");
+    assert(await page.locator("#next").isDisabled());
     await page.locator("#search").fill("zoro");
     await page.locator('#list button[value="ref-zoro"]').click();
+    await page.locator("#search").clear();
+    assert(
+      await page.locator("#list").evaluate((list) => {
+        const area = list.getBoundingClientRect();
+        const pet = list.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+        return (
+          pet.left >= area.left &&
+          pet.right <= area.right &&
+          pet.top >= area.top &&
+          pet.bottom <= area.bottom
+        );
+      }),
+      "Clearing search should keep the selected pet in view",
+    );
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await page.locator("#feelings meter").count(), 5);
+    if (process.env.PET_SCREENSHOTS)
+      await page.screenshot({ path: ".pack-check/fan-" + width + ".png" });
     await page.locator("#moves [data-signature]").click();
     assert.match(await page.locator("#status").innerText(), /Playing/);
     await page.goto(pages ? "http://pet.test/pet/closet.html" : "http://pet.test/closet.html");

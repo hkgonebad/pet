@@ -8,7 +8,9 @@ Package: `@hkgonebad/pet`.
 
 [Open Pet Studio](https://hkgonebad.github.io/pet/) · [Try the 102 fan pets](https://hkgonebad.github.io/pet/#pack=pet-moves-102) · [Try the Cheshire Cat](https://hkgonebad.github.io/pet/#pet=cheshire-cat)
 
-Choose **Fan gallery (102)** in Studio to load the optional [fan pack](packs/README.md). These character drawings are separate from the MIT starter artwork. The ZIP is served on demand by Pages and excluded from npm.
+Studio opens with 56 **Starters**. Choose **Fan gallery** to load the 102 pets in the optional [fan pack](packs/README.md). These drawings are separate from the MIT starter artwork. GitHub Pages serves the ZIP on demand. The npm package excludes it.
+
+Search by name or signature move. Use the arrows beside the pet to try each match. With the keyboard, Tab to the gallery, move between characters with the arrow keys and press Enter to select one. Undo restores the previous pet and its collection.
 
 ![Pet Studio with the White Rabbit, character picker and personality sliders](screenshots/studio.png)
 
