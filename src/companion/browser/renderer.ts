@@ -51,6 +51,7 @@ export class PetRenderer {
   private svgEl: SVGElement | null = null;
   private bubbleEl: HTMLDivElement | null = null;
   private cleanupAutoUpdate: (() => void) | null = null;
+  private savedExpression: string | null = null;
   private currentPose: PetPose = "idle";
   private baseEyes = "";
   private walkingFrame: number | null = null;
@@ -111,6 +112,7 @@ export class PetRenderer {
   }
 
   renderPose(pose: PetPose): void {
+    if (this.container.dataset.blocked === "true") pose = "concerned";
     this.currentPose = pose;
 
     if (!this.svgEl) {
@@ -121,8 +123,14 @@ export class PetRenderer {
     if (!("renderPose" in this.skin)) {
       if (!this.rig) {
         const staging = this.mount.ownerDocument.createElement("div");
-        this.rig = mountRig(staging, this.skin, { pet: this.behavior, interactive: true });
+        this.rig = mountRig(staging, this.skin, {
+          pet: this.behavior,
+          interactive: true,
+          onPoint: ({ zone }) => (zone ? this.behavior.hover(zone) : this.behavior.leave()),
+        });
         this.svgEl.replaceChildren(this.rig.element);
+        if (this.container.dataset.blocked === "true" && this.skin.expressions.concerned)
+          this.rig.command({ expression: "concerned" });
       }
       this.svgEl.dataset.pose = pose;
       return;
@@ -144,6 +152,7 @@ export class PetRenderer {
     this.activityArt = null;
     this.rig?.destroy();
     this.rig = null;
+    this.savedExpression = null;
     this.skin = skin;
     if (this.svgEl) {
       this.svgEl.setAttribute("viewBox", this.viewBox());
@@ -153,7 +162,11 @@ export class PetRenderer {
   }
 
   command(command: PetCommand): boolean {
-    return this.rig?.command(command) ?? false;
+    if (!this.rig || this.container.dataset.blocked === "true") return false;
+    const played = this.rig.command(command);
+    if (command.reset) this.savedExpression = null;
+    if (command.expression !== undefined) this.savedExpression = command.expression;
+    return played;
   }
 
   private viewBox(): string {
@@ -225,8 +238,17 @@ export class PetRenderer {
       }
       this.callbacks.onPetClick?.();
     });
+    svg.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      this.callbacks.onPetClick?.();
+    });
     svg.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+      if (
+        event.key === "Enter" ||
+        event.key === " " ||
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10")
+      ) {
         event.preventDefault();
         this.callbacks.onPetClick?.();
       }
@@ -374,6 +396,15 @@ export class PetRenderer {
     if (title) title.textContent = this.displayName;
   }
 
+  setBlocked(blocked: boolean): void {
+    if (this.container.dataset.blocked === String(blocked)) return;
+    this.container.dataset.blocked = String(blocked);
+    if (!("renderPose" in this.skin) && this.skin.expressions.concerned)
+      this.rig?.command({ expression: blocked ? "concerned" : this.savedExpression });
+    if (blocked || this.currentPose === "concerned")
+      this.renderPose(blocked ? "concerned" : "idle");
+  }
+
   setAnimatedPosition(x: number, y: number, originX: number, originY: number): void {
     this.container.style.transform = `translate3d(${x - originX}px, ${y - originY}px, 0)`;
   }
@@ -391,19 +422,28 @@ export class PetRenderer {
     for (const zone of candidates) {
       const x = zone.rect.x + zone.rect.width - petRect.width - PLACEMENT_PADDING;
       const y = zone.rect.y + zone.rect.height - petRect.height - PLACEMENT_PADDING;
-      const candidate = {
-        x: Math.max(zone.rect.x + PLACEMENT_PADDING, x),
-        y: Math.max(zone.rect.y + PLACEMENT_PADDING, y),
-        width: petRect.width,
-        height: petRect.height,
-      };
-      if (
-        candidate.x + candidate.width <= zone.rect.x + zone.rect.width &&
-        candidate.y + candidate.height <= zone.rect.y + zone.rect.height &&
-        !exclusions.some((e) => rectsOverlap(candidate, e.rect, e.padding ?? PLACEMENT_PADDING))
-      ) {
-        this.setPosition(candidate.x, candidate.y);
-        return true;
+      const left = zone.rect.x + PLACEMENT_PADDING,
+        top = zone.rect.y + PLACEMENT_PADDING;
+      for (const [cx, cy] of [
+        [x, y],
+        [left, y],
+        [x, top],
+        [left, top],
+      ]) {
+        const candidate = {
+          x: Math.max(left, cx),
+          y: Math.max(top, cy),
+          width: petRect.width,
+          height: petRect.height,
+        };
+        if (
+          candidate.x + candidate.width <= zone.rect.x + zone.rect.width &&
+          candidate.y + candidate.height <= zone.rect.y + zone.rect.height &&
+          !exclusions.some((e) => rectsOverlap(candidate, e.rect, e.padding ?? PLACEMENT_PADDING))
+        ) {
+          this.setPosition(candidate.x, candidate.y);
+          return true;
+        }
       }
     }
     this.hide();
@@ -542,7 +582,7 @@ export class PetRenderer {
       send.textContent = "Send";
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (input.value.trim()) this.onAsk?.(input.value.trim());
+        if (this.bubbleEl === bubble && input.value.trim()) this.onAsk?.(input.value.trim());
       });
       form.append(input, send);
       footer.appendChild(form);
@@ -564,7 +604,9 @@ export class PetRenderer {
           detail.textContent = action.detail;
           btn.appendChild(detail);
         }
-        btn.addEventListener("click", () => this.callbacks.onActionClick?.(action.id));
+        btn.addEventListener("click", () => {
+          if (this.bubbleEl === bubble) this.callbacks.onActionClick?.(action.id);
+        });
         actionsEl.appendChild(btn);
       }
       // A long Play menu scrolls with the body, keeping Dismiss reachable.
@@ -572,6 +614,7 @@ export class PetRenderer {
     }
 
     const dismiss = () => {
+      if (this.bubbleEl !== bubble) return;
       this.hideBubble();
       this.callbacks.onBubbleDismiss?.();
     };

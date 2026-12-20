@@ -12,7 +12,7 @@ const bridgedSignals = new Set<PetEvent["type"]>([
   "task.failed",
 ]);
 const overlaySelector =
-  "[role='dialog'], [role='alertdialog'], [data-slot='sheet-content'], [data-radix-dialog-content]";
+  "dialog[open], [role='dialog'], [role='alertdialog'], [data-slot='sheet-content'], [data-radix-dialog-content]";
 type OverlaySource = "dom" | "explicit";
 
 export interface PetHostBridge {
@@ -48,7 +48,7 @@ export function createPetHostBridge(
     if (oneTime) {
       if (seenTasks.has(key)) return;
       seenTasks.add(key);
-      if (seenTasks.size > 256) seenTasks.delete(seenTasks.values().next().value!);
+      if (seenTasks.size > 256) seenTasks.delete(seenTasks.values().next().value ?? key);
     }
     controller.send(event);
     options.onEvent?.(event);
@@ -150,7 +150,15 @@ export function createPetHostBridge(
         )
       );
     });
-    if (relevant) queueMeasure();
+    if (
+      records.some(
+        (record) =>
+          record.attributeName === "open" && (record.target as Element).localName === "dialog",
+      )
+    ) {
+      if (frame !== null) target.cancelAnimationFrame(frame);
+      measureOverlays();
+    } else if (relevant) queueMeasure();
   };
   const MutationObserverCtor = (target as Window & { MutationObserver: typeof MutationObserver })
     .MutationObserver;

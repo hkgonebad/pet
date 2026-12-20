@@ -51,20 +51,10 @@ export interface PetContext {
   ai: "off" | "ready" | "unavailable";
 }
 
-export interface PetRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type PetRect = import("@hkgonebad/pet/world").Rect;
 
 /** Host-supplied landmarks for local drop reactions. Never read from page text. */
-export interface PetPlace {
-  id: string;
-  rect: PetRect;
-  reaction: "wave" | "inspect";
-  message: string;
-}
+export type PetPlace = import("@hkgonebad/pet/world").Place;
 
 export interface PetAnchor {
   id: string;
@@ -165,8 +155,20 @@ export interface PetConfig {
   animationHooks?: PetAnimationHooks;
 }
 
-export interface PetController {
-  setSkin(skin: PetConfig["skin"]): void;
+export interface PetController
+  extends Pick<
+    import("@hkgonebad/pet/behavior").PetController,
+    | "getState"
+    | "getPersonality"
+    | "getInteractionMemory"
+    | "getAvailableActions"
+    | "event"
+    | "feel"
+  > {
+  getCapabilities(): ReturnType<typeof import("@hkgonebad/pet/command").getControls>;
+  getEnvironment(): PetPlace[];
+  observe(entries: import("@hkgonebad/pet/world").PlaceEntry[]): () => void;
+  setSkin(skin: PetConfig["skin"], behavior?: PetConfig["behavior"]): void;
   command(command: PetCommand): boolean;
   setPlaces(places: PetPlace[]): void;
   setAnchors(anchors: PetAnchor[]): void;
@@ -288,4 +290,5 @@ export interface PetTipState {
   ruleId: string;
   shownAt: number;
   dismissed: boolean;
+  count?: number;
 }

@@ -1,14 +1,35 @@
 #!/usr/bin/env node
-import { McpServer } from "@modelcontextprotocol/server";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { z } from "zod";
+import manifest from "../package.json" with { type: "json" };
+import { makeStarter, starters } from "../src/bodies.js";
 import { getControls, readCommand } from "../src/command.js";
-import { addJoint, blankSkin, imageSkin, removeJoint, spriteSkin } from "../src/editor.js";
+import {
+  addEffect,
+  addJoint,
+  blankSkin,
+  imageSkin,
+  removeJoint,
+  saveMove,
+  setSignature,
+  spriteSkin,
+} from "../src/editor.js";
 import { editGuide, makeEditPrompt } from "../src/guide.js";
-import { makeSkin, presets } from "../src/presets.js";
 import { readSkin, sampleAction } from "../src/skin.js";
 
-const server = new McpServer({ name: "pet", version: "0.2.0" });
+const [{ McpServer }, { StdioServerTransport }, { z }] = await Promise.all([
+  import("@modelcontextprotocol/server"),
+  import("@modelcontextprotocol/server/stdio"),
+  import("zod/v4"),
+]).catch((error) => {
+  if (!["ERR_MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"].includes(error.code)) throw error;
+  const packages = ["@modelcontextprotocol/server", "zod"].map(
+    (name) => name + "@" + manifest.devDependencies[name],
+  );
+  console.error(
+    "Pet MCP needs the optional authoring tools. Run npm install -D " + packages.join(" "),
+  );
+  process.exit(1);
+});
+const server = new McpServer({ name: "pet", version: manifest.version });
 const text = (value) => ({
   content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }],
 });
@@ -34,14 +55,14 @@ tool(
   {},
   () => editGuide,
 );
-tool("list_pets", "List 48 original MIT starter skins. Bring your own brand art.", {}, () =>
-  presets.map(({ id, name, role }) => ({ id, name, role })),
+tool("list_pets", "List original MIT starter skins. Bring your own brand art.", {}, () =>
+  starters.map(({ id, name, role }) => ({ id, name, role })),
 );
 tool(
   "get_pet",
   "Get a named example or an original blank skeleton.",
   { id: z.string().max(80).optional() },
-  ({ id }) => (id ? makeSkin(id) : blankSkin()),
+  ({ id }) => (id ? makeStarter(id) : blankSkin()),
 );
 tool(
   "validate_pet",
@@ -67,6 +88,18 @@ tool(
   ({ skin, parent, id, shape }) => addJoint(readSkin(skin), parent, id, shape),
 );
 tool(
+  "add_effect",
+  "Attach a spark, bolt or pulse to a joint at one move frame. Frame numbers start at zero.",
+  {
+    skin: z.unknown(),
+    parent: z.string(),
+    move: z.string(),
+    frame: z.number().int().min(0),
+    effect: z.enum(["spark", "bolt", "pulse"]),
+  },
+  ({ skin, parent, move, frame, effect }) => addEffect(skin, parent, move, frame, effect),
+);
+tool(
   "build_image_pet",
   "Attach user-supplied image parts to ordered joints. No image download or automatic rigging. Use image hrefs/data URLs and bones from pet_guide.",
   {
@@ -78,17 +111,38 @@ tool(
   },
   ({ name, width, height, parts, bones }) => imageSkin(name, width, height, parts, bones),
 );
+const spriteGrid = {
+  href: z.string().max(900000),
+  columns: z.number().int().min(1).max(64),
+  rows: z.number().int().min(1).max(64),
+};
+const spriteFrame = z.number().int().min(0).max(4095);
+const spriteFrames = z.array(spriteFrame).min(1).max(119);
 tool(
   "build_sprite_pet",
-  "Build a pixel or smooth pet from a supplied grid of poses. Size is each cell's displayed size. Frame numbers start at zero.",
+  "Build a pet from a grid of poses. Size is per cell. Map move names to a frame, sequence or clip. Sheet 0 is href, extra sheets start at 1. Frames start at 0 on each sheet.",
   {
     name: z.string().max(80).optional(),
-    href: z.string().max(900000),
+    ...spriteGrid,
     width: z.number().optional(),
     height: z.number().optional(),
-    columns: z.number().int().min(1).max(64),
-    rows: z.number().int().min(1).max(64),
-    frames: z.array(z.number().int()).max(119).optional(),
+    frames: spriteFrames.optional(),
+    extraSheets: z.array(z.object(spriteGrid)).max(7).optional(),
+    moves: z
+      .record(
+        z.string(),
+        z.union([
+          spriteFrame,
+          spriteFrames,
+          z.strictObject({
+            frames: spriteFrames,
+            sheet: z.number().int().min(0).max(7).optional(),
+            duration: z.number().int().optional(),
+            repeat: z.boolean().optional(),
+          }),
+        ]),
+      )
+      .optional(),
     duration: z.number().optional(),
     pixelated: z.boolean().optional(),
   },
@@ -111,6 +165,24 @@ tool(
   "Validate a bone, face, outfit or action command. Returns data only; the host decides whether to apply it.",
   { skin: z.unknown(), command: z.unknown() },
   ({ skin, command }) => readCommand(readSkin(skin), command),
+);
+tool(
+  "save_move",
+  "Return an edited skin with a new move. Set replace to edit an existing one, or signature to use it on task completion.",
+  {
+    skin: z.unknown(),
+    name: z.string(),
+    clip: z.unknown(),
+    replace: z.boolean().optional(),
+    signature: z.boolean().optional(),
+  },
+  ({ skin, name, clip, replace, signature }) => saveMove(skin, name, clip, { replace, signature }),
+);
+tool(
+  "set_signature",
+  "Use a move from this skin as its signature and task completion reaction.",
+  { skin: z.unknown(), name: z.string() },
+  ({ skin, name }) => setSignature(skin, name),
 );
 tool(
   "sample_action",

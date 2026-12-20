@@ -7,5 +7,7 @@ export function bindPetMenu(
     trigger?: HTMLElement;
     actions?: () => readonly string[];
     play?: (action: string) => boolean | undefined;
+    items?: () => readonly { label: string; run: () => void; disabled?: boolean }[];
+    onOpenChange?: (open: boolean) => void;
   },
 ): () => void;

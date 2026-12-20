@@ -8,6 +8,7 @@
     "skipLibCheck": true,
     "jsx": "react-jsx",
     "declaration": true,
+    "rewriteRelativeImportExtensions": true,
     "rootDir": "src/companion",
     "outDir": "lib/companion"
   },

@@ -1,4 +1,5 @@
 import { assign, setup } from "xstate";
+import { canShowTip } from "./tips.ts";
 import type {
   PetBody,
   PetHelp,
@@ -75,8 +76,6 @@ export type PetMachineEvent =
   | { type: "DRAG_END" }
   | { type: "DESTROY" };
 
-const FIVE_MINUTES = 5 * 60 * 1000;
-
 export const petMachine = setup({
   types: {
     context: {} as PetMachineContext,
@@ -84,26 +83,15 @@ export const petMachine = setup({
     input: {} as PetMachineInput,
   },
   guards: {
-    isHidden: ({ context }) => context.preferences.hidden || context.visibility === "hidden",
-    isDocked: ({ context }) => context.preferences.movement === "dock",
-    isVisible: ({ context }) => context.visibility === "visible",
-    isSuspended: ({ context }) => context.visibility === "suspended",
     canShowTip: ({ context }) =>
       context.help === "closed" &&
       (context.pageContext.phase === "ready" || context.pageContext.phase === "empty") &&
-      context.preferences.tips &&
       !context.preferences.hidden &&
       !context.preferences.motionPaused &&
       !Object.values(context.suppressed).some(Boolean) &&
-      context.tipCount < 3 &&
-      Date.now() - context.lastTipTime > FIVE_MINUTES,
+      canShowTip(context.preferences, context.lastTipTime, context.tipCount),
     helpClosed: ({ context }) => context.help === "closed",
-    helpOpen: ({ context }) => context.help !== "closed",
     hasPageContext: ({ context }) => context.pageContext.phase !== "loading",
-    shouldSleep: ({ context }) => {
-      const idleTime = Date.now() - context.lastTipTime;
-      return idleTime > 60_000 && context.body === "idle" && context.help === "closed";
-    },
   },
   actions: {
     markVisible: assign({ visibility: "visible" }),
@@ -168,22 +156,6 @@ export const petMachine = setup({
     openPanel: assign({
       help: "panel",
     }),
-    startAsking: assign({
-      help: "asking",
-      requestAbort: () => new AbortController(),
-    }),
-    showAnswer: assign({
-      help: "answer",
-      currentAnswer: ({ event }) => {
-        if (event.type === "AI_RESPONSE") return event.text;
-        return null;
-      },
-      requestAbort: () => null,
-    }),
-    showError: assign({
-      help: "panel",
-      requestAbort: () => null,
-    }),
     closeHelp: assign({
       help: "closed",
       currentTipId: null,
@@ -192,15 +164,6 @@ export const petMachine = setup({
         context.requestAbort?.abort();
         return null;
       },
-    }),
-    markFirstVisitDone: assign({
-      preferences: ({ context }) => ({ ...context.preferences, firstVisit: false }),
-    }),
-    startBlink: assign({
-      body: "idle",
-    }),
-    enterSleep: assign({
-      body: "sleeping",
     }),
   },
 }).createMachine({

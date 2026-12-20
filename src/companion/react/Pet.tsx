@@ -11,6 +11,7 @@ import type {
 export interface PetReactProps {
   hostId: string;
   skin: PetConfig["skin"];
+  behavior?: PetConfig["behavior"];
   storagePrefix?: string;
   context: PetContext;
   preferences?: Partial<PetPreferences>;
@@ -23,6 +24,7 @@ export interface PetReactProps {
   className?: string;
   style?: React.CSSProperties;
   displayName?: string;
+  labels?: PetConfig["labels"];
   topics?: PetConfig["topics"];
   animationHooks?: PetConfig["animationHooks"];
 }
@@ -38,6 +40,7 @@ function notify(hostId: string): void {
 export function Pet({
   hostId,
   skin,
+  behavior,
   storagePrefix,
   context,
   preferences,
@@ -50,12 +53,13 @@ export function Pet({
   className,
   style,
   displayName,
+  labels,
   topics,
   animationHooks,
 }: PetReactProps): React.ReactNode {
   const mountRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<PetController | null>(null);
-  const appliedSkin = useRef(skin);
+  const appliedSkin = useRef({ skin, behavior });
 
   // The controller owns its lifetime for one host. Mutable inputs are sent
   // through the focused update effects below so a render never resets the pet.
@@ -67,6 +71,7 @@ export function Pet({
       mount: mountRef.current,
       hostId,
       skin,
+      behavior,
       storagePrefix,
       context,
       tips,
@@ -76,12 +81,13 @@ export function Pet({
       preferences,
       appearanceDelayMs,
       displayName,
+      labels,
       topics,
       animationHooks,
     });
 
     controllerRef.current = controller;
-    appliedSkin.current = skin;
+    appliedSkin.current = { skin, behavior };
     controllers.set(hostId, controller);
     notify(hostId);
     onReady?.(controller);
@@ -96,11 +102,14 @@ export function Pet({
   }, [hostId]);
 
   useEffect(() => {
-    if (controllerRef.current && appliedSkin.current !== skin) {
-      controllerRef.current.setSkin(skin);
-      appliedSkin.current = skin;
+    if (
+      controllerRef.current &&
+      (appliedSkin.current.skin !== skin || appliedSkin.current.behavior !== behavior)
+    ) {
+      controllerRef.current.setSkin(skin, behavior ?? {});
+      appliedSkin.current = { skin, behavior };
     }
-  }, [skin]);
+  }, [skin, behavior]);
 
   useEffect(() => {
     if (controllerRef.current) {

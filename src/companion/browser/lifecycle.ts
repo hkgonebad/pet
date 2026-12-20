@@ -1,7 +1,9 @@
-import { createPetState } from "@hkgonebad/pet/behavior";
-import { readSkin } from "@hkgonebad/pet/skin";
+import { clampPosition, createPetState } from "@hkgonebad/pet/behavior";
+import { getControls } from "@hkgonebad/pet/command";
+import { readSkin, resolveSkinBehavior } from "@hkgonebad/pet/skin";
+import { createPetWorld, placeNearDrop } from "@hkgonebad/pet/world";
 import { createActor, type SnapshotFrom } from "xstate";
-import { validateContext } from "../core/context.js";
+import { contextsEqual, validateContext } from "../core/context.js";
 import {
   getDefaultPreferences,
   loadPreferences,
@@ -22,13 +24,14 @@ import type {
   PetPlace,
   PetPose,
   PetPreferences,
+  PetTipState,
   TipRule,
 } from "../core/types.js";
+import { askProvider } from "./ask.js";
 import { createHeldMotion } from "./heldMotion.js";
 import { type LocalActivity, localActivities, pickLocalActivity } from "./localActivities.js";
 import { movePet } from "./move.js";
 import { peekPoint } from "./peek.js";
-import { placeNearDrop, readPlaces } from "./places.js";
 import { createPointerLook } from "./pointerLook.js";
 import { type BubbleContent, PetRenderer } from "./renderer.js";
 
@@ -61,12 +64,13 @@ export function createBrowserPet(config: PetConfig): PetController {
   let skin = "renderPose" in config.skin ? config.skin : readSkin(config.skin);
   const behavior = createPetState(
     ["default"],
-    config.behavior ?? ("behavior" in skin ? skin.behavior : undefined),
+    "renderPose" in skin ? config.behavior : resolveSkinBehavior(skin, config.behavior),
   );
   behavior.setClips("renderPose" in skin ? undefined : skin.actions);
   behavior.setAuto(!("renderPose" in skin));
   behavior.start();
   const instanceId = `pet-${config.hostId}-${Math.random().toString(36).slice(2)}`;
+  const labels = config.labels ?? {};
   const tips: TipRule[] = config.tips ?? defaultTips;
   let displayName = config.displayName?.trim().slice(0, 80) || "Companion";
   let randomState = [...config.hostId].reduce(
@@ -95,6 +99,18 @@ export function createBrowserPet(config: PetConfig): PetController {
   let activityAbort: AbortController | null = null;
   let lastLocalActivity: string | undefined;
   let places: PetPlace[] = [];
+  let exclusions = layout.exclusions;
+  let flying = false;
+  function refreshBounds() {
+    exclusions = layout.exclusions.concat(
+      places.filter((p) => p.kind === "obstacle" || p.kind === "form"),
+    );
+    if (!appeared || drag || destroyed) return;
+    if (!hasPlacement || !safeRect(renderer.getPetRect())) {
+      cancelActivity(false);
+      void requestPlacement(true);
+    }
+  }
   let anchors: PetAnchor[] = [];
   let lastDropReaction = -Infinity;
   let safeDock = preferences.dockPosition;
@@ -102,28 +118,41 @@ export function createBrowserPet(config: PetConfig): PetController {
   let aiAbort: AbortController | null = null;
   let activityFrameOwner: AbortController | null = null;
   let activityCleanupInProgress = false;
-  let activeRequestId = 0;
+  function cancelAsk() {
+    const current = aiAbort;
+    aiAbort = null;
+    current?.abort();
+  }
   const pauseReasons = new Set<string>();
   const activeOverlayIds = new Set<string>();
+  let entranceReady = false;
   if (document.hidden) pauseReasons.add("tab");
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
-    pauseReasons.add("reduced-motion");
+  function isPaused() {
+    return (
+      pauseReasons.size > 0 || Object.values(actor.getSnapshot().context.suppressed).some(Boolean)
+    );
+  }
+  function updatePause() {
+    if (isPaused()) {
+      cancelAsk();
+      sendMachine({ type: "BUBBLE_DISMISS" });
+      sendMachine({ type: "SUSPEND" });
+    } else {
+      sendMachine({ type: "RESUME" });
+      if (!appeared) resumeEntrance();
+      else if (!hasPlacement) void requestPlacement(true);
+    }
+  }
   const onVisibilityChange = () => {
-    if (document.hidden) pauseReasons.add("tab");
-    else pauseReasons.delete("tab");
-    if (document.hidden) cancelActivity();
-    sendMachine({ type: document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE" });
-    if (pauseReasons.size) sendMachine({ type: "SUSPEND" });
+    if (document.hidden) {
+      pauseReasons.add("tab");
+      cancelActivity();
+    } else pauseReasons.delete("tab");
+    updatePause();
   };
   const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
-    if (event.matches) {
-      pauseReasons.add("reduced-motion");
-      cancelActivity();
-    } else {
-      pauseReasons.delete("reduced-motion");
-      if (!pauseReasons.size) sendMachine({ type: "RESUME" });
-    }
+  const onMotionPreferenceChange = () => {
+    if (reducedMotion()) cancelActivity();
     sync(actor.getSnapshot());
   };
   let previousBody = "idle";
@@ -143,6 +172,8 @@ export function createBrowserPet(config: PetConfig): PetController {
   } | null = null;
   const cancelActivity = (restoreDock = true) => {
     if (activityCleanupInProgress) return;
+    world.stop();
+    flying = false;
     pointerLook.stop();
     heldMotion.stop();
     if (returnTimer) clearTimeout(returnTimer);
@@ -223,7 +254,7 @@ export function createBrowserPet(config: PetConfig): PetController {
   };
   const layoutsEqual = (a: PetLayout, b: PetLayout): boolean =>
     JSON.stringify(a) === JSON.stringify(b);
-  const tipStates = new Map<string, { ruleId: string; shownAt: number; dismissed: boolean }>();
+  const tipStates = new Map<string, PetTipState>();
   const seenEvents = new Set<string>();
 
   const renderer = new PetRenderer({
@@ -236,9 +267,8 @@ export function createBrowserPet(config: PetConfig): PetController {
     onPetPat: () => sendMachine({ type: "PET_PAT" }),
     onActionClick: handleAction,
     onBubbleDismiss: () => {
-      activeRequestId += 1;
-      aiAbort?.abort();
-      aiAbort = null;
+      cancelAsk();
+      if (preferences.firstVisit) setPreferences({ firstVisit: false });
       const tipId = actor.getSnapshot().context.currentTipId;
       if (tipId)
         setPreferences({ dismissedTips: [...preferences.dismissedTips, tipId].slice(-100) });
@@ -246,6 +276,40 @@ export function createBrowserPet(config: PetConfig): PetController {
       sendMachine({ type: "BUBBLE_DISMISS" });
     },
     onAsk: ask,
+  });
+  const getViewport = () => ({ width: window.innerWidth, height: window.innerHeight, margin: 8 });
+  const world = createPetWorld(behavior, {
+    rules: "renderPose" in skin ? {} : skin.world,
+    getBody: () => renderer.getPetRect(),
+    getViewport,
+    place({ x, y }) {
+      const { width, height } = renderer.getPetRect();
+      if (!safeRect({ x, y, width, height })) return false;
+      currentSafePosition = { x, y };
+      renderer.setPosition(x, y);
+      behavior.place(currentSafePosition);
+      return true;
+    },
+    onBusy(value) {
+      if (destroyed) return;
+      if (value) {
+        pauseReasons.add("form-focus");
+        cancelActivity();
+      } else pauseReasons.delete("form-focus");
+      updatePause();
+    },
+    onChange({ motion }) {
+      if (destroyed) return;
+      if (motion === "places") {
+        places = world.getEnvironment();
+        refreshBounds();
+      }
+      if (motion === "thrown") flying = true;
+      if (["rest", "landed", "perched"].includes(motion)) {
+        flying = false;
+        if (currentSafePosition) setPreferences({ dockPosition: currentSafePosition });
+      }
+    },
   });
   function emitActivityFrame(phase: PetActivityPhase, progress: number, cleanup = false): void {
     drawActivityFrame({
@@ -290,18 +354,13 @@ export function createBrowserPet(config: PetConfig): PetController {
     safe(() => renderer.clearLook());
     safe(() => renderer.setActivityPhase("idle"));
     safe(() => renderer.setHeldMotion(null));
-    safe(() => setFlightRotation(null));
+    safe(() => renderer.setFlightRotation(null));
     if (ownsFrame) safe(() => emitActivityFrame("idle", 1, true));
     const dock = currentSafePosition ?? safeDock;
     if (!completed && restoreDock && !destroyed && dock)
       safe(() => renderer.setPosition(dock.x, dock.y));
     safe(() => renderer.renderPose(pose ?? "idle"));
     activityCleanupInProgress = false;
-  }
-  function setFlightRotation(angle: number | null): void {
-    (
-      renderer as unknown as { setFlightRotation?: (value: number | null) => void }
-    ).setFlightRotation?.(angle);
   }
   const actor = createActor(petMachine, { input: { pageContext: context, preferences, layout } });
   const pointerLook = createPointerLook({
@@ -315,7 +374,8 @@ export function createBrowserPet(config: PetConfig): PetController {
         !activityBusy &&
         !preferences.hidden &&
         !preferences.motionPaused &&
-        !pauseReasons.size &&
+        !isPaused() &&
+        !reducedMotion() &&
         snapshot.value === "visible" &&
         renderer.isResting() &&
         !Object.values(snapshot.context.suppressed).some(Boolean) &&
@@ -326,11 +386,18 @@ export function createBrowserPet(config: PetConfig): PetController {
     paint: (x, y, wave) => renderer.setLook(x, y, wave),
     clear: () => renderer.clearLook(),
   });
-  const onCursorMove = (event: PointerEvent) => pointerLook.move(event);
+  const onCursorMove = (event: PointerEvent) => {
+    if ("renderPose" in skin) pointerLook.move(event);
+  };
   const heldMotion = createHeldMotion((frame) => renderer.setHeldMotion(frame));
   const onCursorLeave = () => pointerLook.stop();
   const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || destroyed || (renderer.isBubbleOpen() && !renderer.isPassiveBubble()))
+    if (
+      event.button !== 0 ||
+      drag ||
+      destroyed ||
+      (renderer.isBubbleOpen() && !renderer.isPassiveBubble())
+    )
       return;
     const rect = renderer.getPetRect();
     drag = {
@@ -343,6 +410,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       samples: [{ x: event.clientX, y: event.clientY, at: performance.now() }],
     };
     cancelActivity();
+    world.begin(event.clientX, event.clientY);
     renderer.setPosition(rect.x, rect.y);
     renderer.stopWalkAnimation();
     renderer.petAnchor.setPointerCapture?.(event.pointerId);
@@ -362,20 +430,19 @@ export function createBrowserPet(config: PetConfig): PetController {
     drag.samples.push({ x: event.clientX, y: event.clientY, at: performance.now() });
     if (drag.samples.length > 12) drag.samples.shift();
     if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
+    world.move(event.clientX, event.clientY);
     heldMotion.move(event.clientX, event.clientY);
     renderer.dismissForDrag();
     renderer.setDragging(true);
     const rect = renderer.getPetRect();
-    const candidate = {
-      x: Math.max(
-        8,
-        Math.min(window.innerWidth - rect.width - 8, drag.originX + event.clientX - drag.startX),
-      ),
-      y: Math.max(
-        8,
-        Math.min(window.innerHeight - rect.height - 8, drag.originY + event.clientY - drag.startY),
-      ),
-    };
+    const candidate = clampPosition(
+      {
+        x: drag.originX + event.clientX - drag.startX,
+        y: drag.originY + event.clientY - drag.startY,
+      },
+      rect,
+      getViewport(),
+    );
     if (safeRect({ ...candidate, width: rect.width, height: rect.height })) {
       drag.last = candidate;
       renderer.setPosition(candidate.x, candidate.y);
@@ -411,6 +478,7 @@ export function createBrowserPet(config: PetConfig): PetController {
         currentSafePosition?.y ?? current.originY,
       );
     } else if (
+      "renderPose" in skin &&
       Math.hypot(velocity.x, velocity.y) > 0.75 &&
       !preferences.motionPaused &&
       !reducedMotion()
@@ -425,6 +493,10 @@ export function createBrowserPet(config: PetConfig): PetController {
     }
     renderer.petAnchor.releasePointerCapture?.(event.pointerId);
     sendMachine({ type: "DRAG_END" });
+    if (placed && !("renderPose" in skin)) {
+      world.end(event.clientX, event.clientY);
+      return;
+    }
     if (placed && performance.now() - lastDropReaction > 8000) {
       const place = placeNearDrop(renderer.getPetRect(), places);
       const activity = localActivities.find((item) => item.id === place?.reaction);
@@ -435,7 +507,7 @@ export function createBrowserPet(config: PetConfig): PetController {
     }
   };
   function reducedMotion(): boolean {
-    return pauseReasons.has("reduced-motion");
+    return motionQuery?.matches ?? false;
   }
   async function startThrow(
     vx: number,
@@ -526,7 +598,7 @@ export function createBrowserPet(config: PetConfig): PetController {
               24,
           };
           if (!clearOfExclusions(envelope)) return false;
-          if (!peeking) setFlightRotation(angle);
+          if (!peeking) renderer.setFlightRotation(angle);
           renderer.setAnimatedPosition(point.x, point.y, from.x, from.y);
           const segmentDistance = Math.hypot(to.x - from.x, to.y - from.y) || 1;
           const segmentProgress = Math.min(
@@ -546,7 +618,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       renderer.setActivityPhase("peek");
       renderer.setPeekSide(side);
       peeking = true;
-      setFlightRotation(null);
+      renderer.setFlightRotation(null);
       await waitActivity(signal, 260);
       for (let count = 0; count < 3; count += 1) {
         renderer.renderPose(count === 1 ? "happy" : "concerned");
@@ -557,7 +629,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       }
       renderer.setActivityPhase("land");
       peeking = false;
-      setFlightRotation(
+      renderer.setFlightRotation(
         release.angle + (release.angularVelocity * (performance.now() - flightStartedAt)) / 1000,
       );
       const target = safeRect({ ...landing, width: current.width, height: current.height })
@@ -577,9 +649,10 @@ export function createBrowserPet(config: PetConfig): PetController {
     if (event.key === "Escape" && drag) {
       endDrag({ pointerId: drag.pointerId } as PointerEvent, true);
       event.preventDefault();
-    } else if (event.key === "Escape" && activityBusy) {
+    } else if (event.key === "Escape" && (activityBusy || flying)) {
       cancelActivity();
-    }
+    } else if (event.key === "Escape" && !renderer.isBubbleOpen() && behavior.getState().action)
+      behavior.clearAction();
   };
   const onPointerUp = (event: PointerEvent) => endDrag(event);
   const onPointerCancel = (event: PointerEvent) => endDrag(event, true);
@@ -593,6 +666,8 @@ export function createBrowserPet(config: PetConfig): PetController {
 
   function sendMachine(event: PetMachineEvent): void {
     if (destroyed) return;
+    if (["TASK_STARTED", "TASK_COMPLETED", "TASK_FAILED"].includes(event.type) && activityBusy)
+      cancelActivity();
     actor.send(event);
     switch (event.type) {
       case "PET_CLICKED":
@@ -617,9 +692,6 @@ export function createBrowserPet(config: PetConfig): PetController {
         break;
     }
   }
-  function actionIds(): string[] {
-    return context.actionIds;
-  }
   function showPanel(
     text = context.phase === "blocked"
       ? "This task needs your help before it can continue."
@@ -628,6 +700,10 @@ export function createBrowserPet(config: PetConfig): PetController {
     allowAsk = false,
   ): void {
     cancelActivity(false);
+    const allowed = [...new Set(context.actionIds)].flatMap((id) => {
+      const action = actions.find((item) => item.id === id);
+      return action ? [{ id: "host:" + id, label: action.label }] : [];
+    });
     renderer.showBubble(
       {
         text,
@@ -635,17 +711,26 @@ export function createBrowserPet(config: PetConfig): PetController {
         focus: true,
         allowAsk,
         actions: [
-          { id: "help-page", label: "Help with this page" },
-          ...(ai && context.ai === "ready" ? [{ id: "ask-pet", label: `Ask ${displayName}` }] : []),
-          { id: "play", label: "Play" },
+          { id: "help-page", label: labels.help ?? "Help with this page" },
+          ...((ai?.ask || ai?.askStream) && context.ai === "ready"
+            ? [{ id: "ask-pet", label: labels.ask ?? `Ask ${displayName}` }]
+            : []),
+          { id: "play", label: labels.play ?? "Play" },
+          ...allowed,
           { id: "show-trick", label: "Show a trick" },
-          { id: "settings", label: "Pet settings" },
+          { id: "settings", label: labels.settings ?? "Pet settings" },
         ],
       },
       renderer.petAnchor,
     );
   }
+  function playable() {
+    return behavior
+      .getAvailableActions()
+      .filter((name) => !["idle", "thinking", "talking"].includes(name));
+  }
   function handleAction(id: string): void {
+    if (destroyed || preferences.hidden || isPaused()) return;
     if (id === "not-now" || id === "dismiss" || id === "show-tips") {
       if (id === "show-tips") setPreferences({ tips: true });
       setPreferences({ firstVisit: false });
@@ -672,9 +757,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       return;
     }
     if (id === "stop-ai") {
-      activeRequestId += 1;
-      aiAbort?.abort();
-      aiAbort = null;
+      cancelAsk();
       renderer.showBubble(
         {
           text: "The request stopped. Local page help is still available.",
@@ -685,31 +768,77 @@ export function createBrowserPet(config: PetConfig): PetController {
       );
       return;
     }
+    if (id.startsWith("host:")) {
+      const key = id.slice(5);
+      const action = actions.find((item) => item.id === key);
+      if (!action || !context.actionIds.includes(key) || destroyed) return;
+      const page = context;
+      renderer.hideBubble();
+      sendMachine({ type: "BUBBLE_DISMISS" });
+      const failed = () => {
+        if (
+          !destroyed &&
+          page === context &&
+          !isPaused() &&
+          !preferences.hidden &&
+          !renderer.isBubbleOpen()
+        ) {
+          sendMachine({ type: "REQUEST_HELP" });
+          showPanel("That action could not run. Please try again.");
+        }
+      };
+      try {
+        void Promise.resolve(action.handler()).catch(failed);
+      } catch {
+        failed();
+      }
+      return;
+    }
     if (id === "play") {
-      const paused = preferences.motionPaused || pauseReasons.has("reduced-motion");
+      if (
+        context.phase === "blocked" ||
+        context.phase === "running" ||
+        actor.getSnapshot().context.body === "focused"
+      ) {
+        showPanel("Finish the current task before playing.");
+        return;
+      }
+      const paused = preferences.motionPaused || reducedMotion();
       renderer.showBubble(
         {
           text: paused
-            ? "Motion is paused. Resume in Pet settings to play."
+            ? reducedMotion()
+              ? "Your device has reduced motion turned on."
+              : "Motion is paused. Resume in Pet settings to play."
             : "Pick a little break. These are local tricks, not tasks. Escape stops play.",
           type: "panel",
           focus: true,
           choices: true,
           actions: paused
-            ? [{ id: "settings", label: "Pet settings" }]
-            : [
-                ...localActivities.map((activity) => ({
-                  id: `play:${activity.id}`,
-                  label: activity.label,
-                  detail: activity.detail,
-                })),
-                { id: "show-trick", label: "Tissue trick", detail: "Reach, pull and flutter." },
-                { id: "play:run", label: "Take a run", detail: "A quick, safe dash." },
-                { id: "show-jetpack", label: "Fly", detail: "Travel to an approved anchor." },
-              ],
+            ? [{ id: "settings", label: labels.settings ?? "Pet settings" }]
+            : !("renderPose" in skin)
+              ? playable().map((action) => ({ id: "move:" + action, label: action }))
+              : [
+                  ...localActivities.map((activity) => ({
+                    id: `play:${activity.id}`,
+                    label: activity.label,
+                    detail: activity.detail,
+                  })),
+                  { id: "show-trick", label: "Tissue trick", detail: "Reach, pull and flutter." },
+                  { id: "play:run", label: "Take a run", detail: "A quick, safe dash." },
+                  { id: "show-jetpack", label: "Fly", detail: "Travel to an approved anchor." },
+                ],
         },
         renderer.petAnchor,
       );
+      return;
+    }
+    if (id.startsWith("move:") && !("renderPose" in skin)) {
+      const action = id.slice(5);
+      if (!playable().includes(action)) return;
+      renderer.hideBubble();
+      sendMachine({ type: "BUBBLE_DISMISS" });
+      renderer.command({ action });
       return;
     }
     if (id.startsWith("play:")) {
@@ -747,7 +876,7 @@ export function createBrowserPet(config: PetConfig): PetController {
               id: preferences.motionPaused ? "resume-motion" : "pause-motion",
               label: preferences.motionPaused ? "Resume motion" : "Pause motion",
             },
-            { id: "hide", label: `Hide ${displayName}` },
+            { id: "hide", label: labels.hide ?? `Hide ${displayName}` },
             { id: "tips", label: preferences.tips ? "Turn tips off" : "Turn tips on" },
             { id: "move-left", label: "Move left" },
             { id: "move-right", label: "Move right" },
@@ -794,11 +923,9 @@ export function createBrowserPet(config: PetConfig): PetController {
       setPreferences({ motionPaused: id === "pause-motion" });
       return;
     }
-    const action = actions.find((item) => item.id === id);
-    if (action && actionIds().includes(id)) void Promise.resolve(action.handler());
   }
   async function ask(question: string): Promise<void> {
-    if (!ai || context.ai !== "ready") {
+    if (!ai || (!ai.ask && !ai.askStream) || context.ai !== "ready") {
       renderer.showBubble(
         {
           text: "AI help isn't available right now. I can still show the guide.",
@@ -808,10 +935,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       );
       return;
     }
-    const revision = context.revision;
-    const requestId = ++activeRequestId;
-    sendMachine({ type: "REQUEST_HELP" });
-    aiAbort?.abort();
+    cancelAsk();
     const controller = new AbortController();
     aiAbort = controller;
     renderer.showBubble(
@@ -823,85 +947,24 @@ export function createBrowserPet(config: PetConfig): PetController {
       },
       renderer.petAnchor,
     );
-    let timeout: ReturnType<typeof setTimeout> | null = null;
-    let settleTimer: ReturnType<typeof setTimeout> | null = null;
-    let timedOut = false;
-    let streamFailed = false;
-    const isCurrent = () =>
-      !destroyed &&
-      aiAbort === controller &&
-      activeRequestId === requestId &&
-      context.revision === revision;
-    const isActive = () => isCurrent() && !controller.signal.aborted;
     try {
-      timeout = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, 10000);
-      let streamedText = "";
-      const streamEvents = ai.askStream
-        ? ai.askStream(
-            {
-              question: question.slice(0, 500),
-              pageId: context.pageId,
-              contextRevision: revision,
-              topicIds: context.topicIds,
-            },
-            controller.signal,
-            (event) => {
-              if (isActive() && event.type === "text" && event.text) {
-                streamedText += event.text;
-                renderer.updateBubble(streamedText);
-              }
-              if (isActive() && event.type === "error") {
-                streamFailed = true;
-                controller.abort();
-              }
-            },
-          )
-        : null;
-      const answer = await Promise.race([
-        streamEvents ??
-          (ai.ask
-            ? ai.ask(
-                {
-                  question: question.slice(0, 500),
-                  pageId: context.pageId,
-                  contextRevision: revision,
-                  topicIds: context.topicIds,
-                },
-                controller.signal,
-              )
-            : Promise.reject(new Error("AI streaming is unavailable."))),
-        new Promise<never>((_, reject) => {
-          settleTimer = setTimeout(() => reject(new Error("AI help timed out.")), 10000);
-        }),
-      ]);
-      if (isActive()) {
-        const text =
-          "text" in answer && typeof answer.text === "string" ? answer.text : streamedText;
-        if (!text.trim()) throw new Error("The help service returned no answer text.");
-        sendMachine({ type: "AI_RESPONSE", text });
-        renderer.showBubble({ text, type: "answer" }, renderer.petAnchor);
-      }
-    } catch {
-      if (isCurrent()) {
-        sendMachine({ type: "AI_ERROR" });
+      const text = await askProvider(ai, context, question, controller, (text) => {
+        if (aiAbort === controller) renderer.updateBubble(text);
+      });
+      if (aiAbort === controller) renderer.showBubble({ text, type: "answer" }, renderer.petAnchor);
+    } catch (error) {
+      if (aiAbort === controller)
         renderer.showBubble(
           {
-            text: timedOut
-              ? "The help request timed out. The local page guide is still available."
-              : streamFailed
-                ? "The help stream ended with an error. Try the local page guide instead."
-                : "The help request stopped. The local page guide is still available.",
+            text:
+              error instanceof DOMException && error.name === "TimeoutError"
+                ? "The help request timed out. The local page guide is still available."
+                : "The help request failed. Try the local page guide instead.",
             type: "answer",
           },
           renderer.petAnchor,
         );
-      }
     } finally {
-      if (timeout) clearTimeout(timeout);
-      if (settleTimer) clearTimeout(settleTimer);
       if (aiAbort === controller) aiAbort = null;
     }
   }
@@ -913,14 +976,15 @@ export function createBrowserPet(config: PetConfig): PetController {
     if (activityCleanupInProgress) return "activity cleanup is in progress";
     if (destroyed || !appeared || !hasPlacement) return "placement is not ready";
     if (preferences.hidden) return "hidden";
-    if (preferences.motionPaused || pauseReasons.has("reduced-motion")) return "motion is paused";
-    if (pauseReasons.size) return "the page is paused";
-    if (activityBusy) return "another activity is running";
+    if (context.phase === "blocked") return "the task needs your help";
+    if (preferences.motionPaused || reducedMotion()) return "motion is paused";
+    if (isPaused()) return "the page is paused";
+    if (context.phase === "running" || snapshot.context.body === "focused")
+      return "a task is running";
+    if (activityBusy || flying) return "another activity is running";
     if (!allowOwnBubble && renderer.isBubbleOpen()) return "the help panel is open";
     if (snapshot.value !== "visible" && snapshot.value !== "held")
       return "the pet is not available";
-    if (Object.values(snapshot.context.suppressed).some(Boolean))
-      return "the host temporarily paused play";
     return null;
   }
   function startWalking(run = false, explicit = false): void {
@@ -951,7 +1015,7 @@ export function createBrowserPet(config: PetConfig): PetController {
         candidate.x + candidate.width <= z.rect.x + z.rect.width &&
         candidate.y >= z.rect.y &&
         candidate.y + candidate.height <= z.rect.y + z.rect.height &&
-        !layout.exclusions.some((e) => {
+        !exclusions.some((e) => {
           const a = e.rect;
           const padding = e.padding ?? 8;
           for (let index = 0; index <= 10; index += 1) {
@@ -981,6 +1045,8 @@ export function createBrowserPet(config: PetConfig): PetController {
       if (progress >= 1) {
         renderer.stopWalkAnimation();
         renderer.setPosition(target.x, target.y);
+        currentSafePosition = target;
+        behavior.place(target);
         renderer.renderPose("idle");
         activityBusy = false;
       } else
@@ -998,7 +1064,7 @@ export function createBrowserPet(config: PetConfig): PetController {
     width: number;
     height: number;
   }): boolean {
-    return layout.exclusions.every((entry) => {
+    return exclusions.every((entry) => {
       const padding = entry.padding ?? 8;
       return (
         candidate.x + candidate.width < entry.rect.x - padding ||
@@ -1060,7 +1126,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       }
     }
     if (!valid()) return false;
-    const placed = await renderer.positionNearEdge(layout.zones, layout.exclusions);
+    const placed = await renderer.positionNearEdge(layout.zones, exclusions);
     return valid() ? placed : false;
   }
   function requestPlacement(keepCurrent = false): Promise<boolean | undefined> {
@@ -1079,6 +1145,8 @@ export function createBrowserPet(config: PetConfig): PetController {
       if (ok) {
         const placed = renderer.getPetRect();
         currentSafePosition = { x: placed.x, y: placed.y };
+        behavior.place(currentSafePosition);
+        safeDock = currentSafePosition;
       }
       sync(actor.getSnapshot());
       return ok;
@@ -1108,7 +1176,8 @@ export function createBrowserPet(config: PetConfig): PetController {
     const points = [start, launch, { x: target.x, y: target.y }, start];
     return points.every((point, index) => {
       if (index === 0) return safeRect(activityEnvelope(point, rect));
-      const previous = points[index - 1]!;
+      const previous = points[index - 1];
+      if (!previous) return false;
       for (let step = 1; step <= 12; step += 1) {
         const progress = step / 12;
         if (
@@ -1134,6 +1203,11 @@ export function createBrowserPet(config: PetConfig): PetController {
         { text: `I can't play while ${blocked}.`, type: "panel", focus: true },
         renderer.petAnchor,
       );
+      return;
+    }
+    if (!("renderPose" in skin)) {
+      const action = skin.nature?.signature ?? playable()[0];
+      if (action) renderer.command({ action });
       return;
     }
     pointerLook.stop();
@@ -1318,7 +1392,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       const dx = (place.rect.x + place.rect.width / 2 - rect.x - rect.width / 2) / 200;
       const dy = (place.rect.y + place.rect.height / 2 - rect.y - rect.height / 2) / 200;
       renderer.setLook(Math.max(-1, Math.min(1, dx)), Math.max(-1, Math.min(1, dy)), false);
-      renderer.setPlaceNote(place.message);
+      renderer.setPlaceNote(place.message ?? null);
     }
     void (async () => {
       try {
@@ -1345,13 +1419,11 @@ export function createBrowserPet(config: PetConfig): PetController {
     })();
   }
   function sync(snapshot: SnapshotFrom<typeof petMachine>): void {
-    const hardPause = [...pauseReasons].some((reason) => reason !== "reduced-motion");
     const visible =
       (snapshot.value === "visible" || snapshot.value === "held") &&
       !preferences.hidden &&
       hasPlacement &&
-      !hardPause &&
-      !Object.values(snapshot.context.suppressed).some(Boolean);
+      !isPaused();
     if (
       !visible ||
       preferences.motionPaused ||
@@ -1362,13 +1434,27 @@ export function createBrowserPet(config: PetConfig): PetController {
       (snapshot.context.help !== "closed" && !renderer.isPassiveBubble())
     )
       pointerLook.stop();
-    const motionPaused = preferences.motionPaused || pauseReasons.has("reduced-motion") || !visible;
-    behavior.setPaused(motionPaused);
+    const motionPaused = preferences.motionPaused || reducedMotion() || !visible;
+    if (
+      motionPaused ||
+      context.phase === "blocked" ||
+      context.phase === "running" ||
+      snapshot.context.body === "focused" ||
+      snapshot.context.help !== "closed"
+    ) {
+      world.stop();
+      flying = false;
+    }
+    behavior.setHidden(!visible);
+    behavior.drag(Boolean(drag));
+    behavior.setReducedMotion(reducedMotion());
+    renderer.setBlocked(context.phase === "blocked");
+    behavior.setPaused(preferences.motionPaused);
     behavior.suspend(
       activityBusy ||
         !!drag ||
         context.phase === "blocked" ||
-        pauseReasons.size > 0 ||
+        isPaused() ||
         (snapshot.context.help !== "closed" && !renderer.isPassiveBubble()),
     );
     behavior.setPhase(
@@ -1381,7 +1467,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       preferences.motionPaused ||
       activityBusy ||
       context.phase === "blocked" ||
-      pauseReasons.has("reduced-motion") ||
+      reducedMotion() ||
       snapshot.value !== "visible"
     )
       renderer.stopBlinkLoop();
@@ -1434,103 +1520,129 @@ export function createBrowserPet(config: PetConfig): PetController {
   function scheduleEntrance(): void {
     if (entranceTimer || appeared || destroyed || preferences.hidden || context.phase === "loading")
       return;
+    if (entranceReady) {
+      resumeEntrance();
+      return;
+    }
     entranceTimer = setTimeout(() => {
       entranceTimer = null;
-      if (destroyed || preferences.hidden || context.phase === "loading") return;
-      sendMachine({ type: "APPEAR" });
-      if (actor.getSnapshot().value === "visible") {
-        appeared = true;
-        void requestPlacement().then((ok) => {
-          if (destroyed || ok === undefined) return;
-          sync(actor.getSnapshot());
-          if (ok && preferences.firstVisit && context.phase !== "blocked") {
-            renderer.showBubble(
-              {
-                text: `I'm ${displayName}. Drag me to move. Click me for help with this page.`,
-                type: "intro",
-                actions: [{ id: "show-tips", label: "Show tips" }],
-                focus: false,
-              },
-              renderer.petAnchor,
-            );
-          }
-        });
-        if (appeared && preferences.firstVisit === false) {
-          /* introduction was already handled */
-        }
-        const scheduleActivity = () => {
-          if (destroyed) return;
-          tickTimer = setTimeout(
-            () => {
-              if (
-                destroyed ||
-                preferences.motionPaused ||
-                renderer.isBubbleOpen() ||
-                document.hidden
-              ) {
-                scheduleActivity();
-                return;
-              }
-              if (
-                preferences.movement === "roam" &&
-                (context.phase === "ready" || context.phase === "empty")
-              ) {
-                const choice = random();
-                if (anchors.length && choice < 0.08) showJetpack();
-                else if (anchors.length && choice < 0.18) showTrick();
-                else if (choice < 0.65) startWalking(false);
-                else {
-                  const activity = pickLocalActivity(context.phase, lastLocalActivity, random());
-                  if (activity) startLocalActivity(activity);
-                }
-              }
-              if (
-                (context.phase === "ready" || context.phase === "empty") &&
-                actor.getSnapshot().value === "visible" &&
-                appeared &&
-                !activityBusy &&
-                !renderer.isBubbleOpen() &&
-                canShowProactiveTip(
-                  preferences,
-                  tipStates,
-                  actor.getSnapshot().context.lastTipTime,
-                  actor.getSnapshot().context.tipCount,
-                )
-              ) {
-                const tip = selectTip(
-                  tips,
-                  context,
-                  preferences,
-                  tipStates,
-                  context.hostId.includes("docs"),
-                );
-                if (tip) {
-                  sendMachine({ type: "TIP_READY", tipId: tip.id, content: tip.content });
-                  if (actor.getSnapshot().context.currentTipId === tip.id) {
-                    tipStates.set(tip.id, {
-                      ruleId: tip.id,
-                      shownAt: Date.now(),
-                      dismissed: false,
-                    });
-                    renderer.showBubble(
-                      {
-                        text: tip.content,
-                        type: "tip",
-                        actions: [{ id: "show-tips", label: "Show tips" }],
-                      },
-                      renderer.petAnchor,
-                    );
-                  }
-                }
-              }
-              scheduleActivity();
-            },
-            12000 + random() * 8000,
-          );
-        };
-        scheduleActivity();
-      }
+      entranceReady = true;
+      resumeEntrance();
     }, delay);
+  }
+  function resumeEntrance(): void {
+    if (
+      !entranceReady ||
+      appeared ||
+      destroyed ||
+      preferences.hidden ||
+      context.phase === "loading" ||
+      isPaused()
+    )
+      return;
+    sendMachine({ type: "APPEAR" });
+    if (actor.getSnapshot().value === "visible") {
+      appeared = true;
+      void requestPlacement().then((ok) => {
+        if (destroyed || ok === undefined) return;
+        sync(actor.getSnapshot());
+        if (
+          ok &&
+          preferences.firstVisit &&
+          context.phase !== "blocked" &&
+          !isPaused() &&
+          !preferences.hidden
+        ) {
+          renderer.showBubble(
+            {
+              text: `I'm ${displayName}. Drag me to move. Click me for help with this page.`,
+              type: "intro",
+              actions: [{ id: "show-tips", label: "Show tips" }],
+              focus: false,
+            },
+            renderer.petAnchor,
+          );
+        }
+      });
+
+      const scheduleActivity = () => {
+        if (destroyed) return;
+        tickTimer = setTimeout(
+          () => {
+            if (
+              destroyed ||
+              preferences.motionPaused ||
+              reducedMotion() ||
+              isPaused() ||
+              preferences.hidden ||
+              renderer.isBubbleOpen() ||
+              document.hidden
+            ) {
+              scheduleActivity();
+              return;
+            }
+            if (
+              preferences.movement === "roam" &&
+              (context.phase === "ready" || context.phase === "empty")
+            ) {
+              const choice = random();
+              if (!("renderPose" in skin)) {
+                if (choice < 0.4 && !behavior.getState().action) startWalking(false);
+              } else if (anchors.length && choice < 0.08) showJetpack();
+              else if (anchors.length && choice < 0.18) showTrick();
+              else if (choice < 0.65) startWalking(false);
+              else {
+                const activity = pickLocalActivity(context.phase, lastLocalActivity, random());
+                if (activity) startLocalActivity(activity);
+              }
+            }
+            if (
+              (context.phase === "ready" || context.phase === "empty") &&
+              actor.getSnapshot().value === "visible" &&
+              appeared &&
+              !activityBusy &&
+              !renderer.isBubbleOpen() &&
+              canShowProactiveTip(
+                preferences,
+                tipStates,
+                actor.getSnapshot().context.lastTipTime,
+                actor.getSnapshot().context.tipCount,
+              )
+            ) {
+              const tip = selectTip(
+                tips,
+                context,
+                preferences,
+                tipStates,
+                context.hostId.includes("docs"),
+              );
+              if (tip) {
+                sendMachine({ type: "TIP_READY", tipId: tip.id, content: tip.content });
+                if (actor.getSnapshot().context.currentTipId === tip.id) {
+                  tipStates.set(tip.id, {
+                    ruleId: tip.id,
+                    count: (tipStates.get(tip.id)?.count ?? 0) + 1,
+                    shownAt: Date.now(),
+                    dismissed: false,
+                  });
+                  renderer.showBubble(
+                    {
+                      text: tip.content,
+                      type: "tip",
+                      actions: [{ id: "show-tips", label: "Show tips" }],
+                    },
+                    renderer.petAnchor,
+                  );
+                }
+              }
+            }
+            scheduleActivity();
+          },
+          12000 + random() * 8000,
+        );
+      };
+      scheduleActivity();
+    }
   }
   scheduleEntrance();
 
@@ -1546,10 +1658,14 @@ export function createBrowserPet(config: PetConfig): PetController {
       safe.dismissedTips = next.dismissedTips
         .filter((id): id is string => typeof id === "string")
         .slice(-100);
+    if (destroyed) return;
     const position = readDockPosition(next.dockPosition);
     if (position) safe.dockPosition = position;
     preferences = { ...preferences, ...safe };
-    if (position) safeDock = position;
+    if (position) {
+      safeDock = position;
+      behavior.place(position);
+    }
     savePreferences(config.hostId, preferences, config.storagePrefix);
     if (preferences.motionPaused || preferences.hidden) {
       cancelActivity();
@@ -1557,38 +1673,60 @@ export function createBrowserPet(config: PetConfig): PetController {
       renderer.renderPose("idle");
     }
     sendMachine({ type: "SET_PREFS", prefs: safe });
-    if (preferences.hidden) renderer.hide();
+    if (preferences.hidden) {
+      cancelAsk();
+      renderer.hide();
+      sendMachine({ type: "BUBBLE_DISMISS" });
+    } else if (safe.hidden === false) {
+      sendMachine({ type: "SHOW" });
+      scheduleEntrance();
+    }
   }
   function eventKey(event: PetEvent): string | null {
     if (!event.eventId || !["task.started", "task.completed", "task.failed"].includes(event.type))
       return null;
     return `${event.type}:${event.eventId}`;
   }
+  const available = () =>
+    "renderPose" in skin ? ["happy", "concerned"] : behavior.getAvailableActions();
   return {
+    getState: behavior.getState,
+    getPersonality: behavior.getPersonality,
+    getInteractionMemory: behavior.getInteractionMemory,
+    getAvailableActions: available,
+    feel: (name) => !destroyed && behavior.feel(name),
+    event: (name) => !destroyed && !("renderPose" in skin) && behavior.event(name),
+    getCapabilities: () =>
+      "renderPose" in skin
+        ? { actions: available(), bones: [], parts: [], expressions: [], outfits: [] }
+        : getControls(skin),
+    getEnvironment: world.getEnvironment,
+    observe: world.observe,
     command(command) {
       if (destroyed) return false;
       if (!("renderPose" in skin)) return renderer.command(command);
       if (command.reset) behavior.clearAction();
       if (command.action === "happy" || command.action === "concerned")
-        return behavior.playClip(command.action, 1800);
+        return behavior.playClip(command.action, command.duration ?? 1800);
       return command.reset === true;
     },
-    setSkin(value) {
+    setSkin(value, settings = config.behavior) {
       if (destroyed) return;
       const next = "renderPose" in value ? value : readSkin(value);
+      const nextBehavior =
+        "renderPose" in next ? (settings ?? {}) : resolveSkinBehavior(next, settings);
       cancelActivity(false);
-      behavior.setBehavior(
-        config.behavior ?? ("behavior" in next ? next.behavior : undefined) ?? {},
-      );
+      behavior.setBehavior(nextBehavior);
       behavior.setClips("renderPose" in next ? undefined : next.actions);
       behavior.setAuto(!("renderPose" in next));
+      world.setRules("renderPose" in next ? {} : (next.world ?? {}));
       renderer.setSkin(next);
       skin = next;
       sync(actor.getSnapshot());
       if (appeared && !drag) void requestPlacement(true);
     },
     setPlaces(next) {
-      if (!destroyed) places = readPlaces(next);
+      if (!destroyed) world.setPlaces(next);
     },
     setAnchors(next) {
       if (!destroyed)
@@ -1605,16 +1743,15 @@ export function createBrowserPet(config: PetConfig): PetController {
     setContext(next: PetContext) {
       const valid = validateContext(next);
       if (!valid || valid.hostId !== config.hostId || valid.revision < context.revision) return;
-      const revisionChanged = valid.revision > context.revision;
-      if (revisionChanged) {
-        aiAbort?.abort();
-        activeRequestId += 1;
-        // A new page stops old actions, not the user's current placement.
-        cancelActivity(false);
-      } else if (context.phase !== "blocked" && valid.phase === "blocked") {
-        cancelActivity(false);
-      }
+      if (destroyed || contextsEqual(context, valid)) return;
+      const revisionChanged = valid.revision > context.revision || valid.pageId !== context.pageId;
       const phaseChanged = context.phase !== valid.phase;
+      if (
+        revisionChanged ||
+        (phaseChanged && ["blocked", "running", "error"].includes(valid.phase))
+      )
+        cancelActivity(false);
+      cancelAsk();
       context = valid;
       sendMachine({ type: "SET_CONTEXT", ctx: valid });
       if (phaseChanged && valid.phase === "error") {
@@ -1623,28 +1760,15 @@ export function createBrowserPet(config: PetConfig): PetController {
       }
       scheduleEntrance();
       if (revisionChanged && appeared && !activityBusy && !drag) void requestPlacement(true);
+      if (!aiAbort && actor.getSnapshot().context.help === "panel" && renderer.isBubbleOpen())
+        showPanel();
     },
     setLayout(next) {
       const normalized = validLayout(next);
       if (layoutsEqual(layout, normalized)) return;
       layout = normalized;
       sendMachine({ type: "SET_LAYOUT", layout });
-      if (!appeared || drag) return;
-      const current = renderer.getPetRect();
-      const unsafe = !safeRect({
-        x: current.x,
-        y: current.y,
-        width: current.width,
-        height: current.height,
-      });
-      if (activityBusy) {
-        if (unsafe) {
-          cancelActivity();
-          requestPlacement(true);
-        }
-        return;
-      }
-      if (unsafe) requestPlacement(true);
+      refreshBounds();
     },
     setSuppressed(key, value) {
       if (!key || key.length > 64) return;
@@ -1654,9 +1778,7 @@ export function createBrowserPet(config: PetConfig): PetController {
         renderer.renderPose("idle");
       }
       sendMachine({ type: "SET_SUPPRESSED", key, value });
-      const suppressed = actor.getSnapshot().context.suppressed;
-      if (Object.values(suppressed).some(Boolean)) sendMachine({ type: "SUSPEND" });
-      else sendMachine({ type: "RESUME" });
+      updatePause();
     },
     send(event) {
       if (destroyed) return;
@@ -1664,7 +1786,7 @@ export function createBrowserPet(config: PetConfig): PetController {
       if (key && seenEvents.has(key)) return;
       if (key) {
         seenEvents.add(key);
-        if (seenEvents.size > 200) seenEvents.delete(seenEvents.values().next().value!);
+        if (seenEvents.size > 200) seenEvents.delete(seenEvents.values().next().value ?? key);
       }
       const map: Record<string, PetMachineEvent["type"]> = {
         "pet.click": "PET_CLICKED",
@@ -1684,10 +1806,16 @@ export function createBrowserPet(config: PetConfig): PetController {
       const type = map[event.type];
       if (!type) return;
       if (event.type === "page.changed") {
-        aiAbort?.abort();
-        activeRequestId += 1;
+        cancelAsk();
+        sendMachine({ type: "BUBBLE_DISMISS" });
         cancelActivity(false);
-        if (!preferences.hidden && !preferences.motionPaused && !pauseReasons.size && appeared) {
+        if (
+          !preferences.hidden &&
+          !preferences.motionPaused &&
+          !isPaused() &&
+          !reducedMotion() &&
+          appeared
+        ) {
           renderer.setExpression("curious");
           if (returnTimer) clearTimeout(returnTimer);
           returnTimer = setTimeout(() => {
@@ -1721,13 +1849,24 @@ export function createBrowserPet(config: PetConfig): PetController {
           if (activeOverlayIds.size === 0) pauseReasons.delete("overlay.open");
         } else pauseReasons.delete(event.type === "text.exit" ? "text.entry" : "print.start");
       }
+      if (
+        [
+          "overlay.open",
+          "overlay.close",
+          "text.entry",
+          "text.exit",
+          "print.start",
+          "print.end",
+        ].includes(event.type)
+      ) {
+        updatePause();
+        return;
+      }
+      if (event.type === "bubble.dismiss") cancelAsk();
       sendMachine({
         type,
         ...(event.eventId ? { eventId: event.eventId } : {}),
       } as PetMachineEvent);
-      if (pauseReasons.size) sendMachine({ type: "SUSPEND" });
-      else if (["overlay.close", "text.exit", "print.end"].includes(event.type))
-        sendMachine({ type: "RESUME" });
     },
     setPreferences,
     getPreferences() {
@@ -1738,11 +1877,13 @@ export function createBrowserPet(config: PetConfig): PetController {
     },
     setActions(next) {
       actions = Array.isArray(next) ? next : [];
+      if (!aiAbort && actor.getSnapshot().context.help === "panel") showPanel();
     },
     setAi(next) {
-      activeRequestId += 1;
-      aiAbort?.abort();
+      if (ai === next) return;
+      cancelAsk();
       ai = next;
+      if (actor.getSnapshot().context.help === "panel") showPanel();
     },
     setDisplayName(next) {
       const safe = next.trim().slice(0, 80);
@@ -1754,12 +1895,9 @@ export function createBrowserPet(config: PetConfig): PetController {
     showJetpack,
     show() {
       setPreferences({ hidden: false });
-      sendMachine({ type: "SHOW" });
-      if (!appeared) scheduleEntrance();
     },
     hide() {
-      aiAbort?.abort();
-      activeRequestId += 1;
+      cancelAsk();
       cancelActivity();
       renderer.stopWalkAnimation();
       setPreferences({ hidden: true });
@@ -1780,14 +1918,14 @@ export function createBrowserPet(config: PetConfig): PetController {
       renderer.petAnchor.removeEventListener("pointercancel", onPointerCancel);
       renderer.petAnchor.removeEventListener("lostpointercapture", onLostPointerCapture);
       if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
-      aiAbort?.abort();
-      activeRequestId += 1;
+      cancelAsk();
       cancelActivity();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       motionQuery?.removeEventListener("change", onMotionPreferenceChange);
       if (entranceTimer) clearTimeout(entranceTimer);
-      if (tickTimer) clearInterval(tickTimer);
+      if (tickTimer) clearTimeout(tickTimer);
       if (returnTimer) clearTimeout(returnTimer);
+      world.destroy();
       actor.stop();
       unbindBehavior();
       behavior.stop();
