@@ -1,6 +1,6 @@
 {
   "name": "@hkgonebad/pet",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "description": "A brand-neutral event-driven pet companion for websites and apps.",
   "author": {

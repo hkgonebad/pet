@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- Show Starters and Fan gallery side by side in Studio. Keep keyboard focus during loading and restore the previous collection with Undo.
+- Search by character name or signature move. Browse results with the stage arrows or keyboard.
+- Give the preview a larger stage, show live feelings in the editor, and make controls easier to tap on phones.
+- Create a GitHub release and tag automatically once npm verifies the published package.
+
 ## 0.4.1
 
 - Fix the GitHub Pages build error caused by JSX in the README.
