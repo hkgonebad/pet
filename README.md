@@ -6,7 +6,21 @@ A brand-neutral pet library by [hkgonebad — Harikrishna Nair](https://github.c
 
 Package: `@hkgonebad/pet`.
 
-![Pet Studio preview with the original HK mascot on the stage](screenshots/pet-studio.webp)
+[Open Pet Studio](https://hkgonebad.github.io/pet/) · [Try the 102 fan pets](https://hkgonebad.github.io/pet/#pack=pet-moves-102) · [Try the Cheshire Cat](https://hkgonebad.github.io/pet/#pet=cheshire-cat)
+
+Choose **Fan gallery (102)** in Studio to load the optional [fan pack](packs/README.md). These character drawings are separate from the MIT starter artwork. The ZIP is served on demand by Pages and excluded from npm.
+
+![Pet Studio with the White Rabbit, character picker and personality sliders](screenshots/studio.png)
+
+## Import a pack
+
+Choose **Import → Choose file or ZIP**. Open a ZIP of exported skin JSON files. Use the collection picker to return to the starters. Files stay in this tab. Export edits before switching pets or closing Studio.
+
+Use one unique skin ID per file. Embed images as PNG, JPEG or WebP data URLs. A standard stored or deflated ZIP can contain up to 128 skins, 1 MiB each, 16 MiB compressed and 32 MiB expanded. Studio rejects scripts, loose images, remote image links and encrypted archives. A failed import keeps your current pet.
+
+For a public GitHub Pages demo, place an approved pack at `packs/my-pets.zip` in the Pages root. ZIPs are ignored by Git, so add only the approved file with `git add -f -- packs/my-pets.zip`. For a static build, put it in `dist/packs/` after building. Share `#pack=my-pets` or `#pack=my-pets&pet=pip` on the Studio URL. Anyone with the URL can download that ZIP. The default gallery loads no pack. The npm file list excludes packs, Studio and private notes.
+
+To preview a pack locally, put it in `packs/` and open `/studio.html#pack=my-pets` with your pack name. The build only copies the listed fan pack. Other ZIPs remain ignored.
 
 ## Working now
 
@@ -15,7 +29,7 @@ Package: `@hkgonebad/pet`.
 - Right-click / Shift+F10 pet menu, plus a touch-friendly Menu button. Pause movement, toggle idle moves, choose actions and reset mood or position.
 - React hook with saved preferences and visibility/reduced-motion handling; native browser wrapper.
 - JSON-based 2D rig: parent/child joints, bounded movement, separate fingers, face features, outfits, expressions and clips.
-- 48 original starter presets: 12 head styles × four palettes, all on a 37-joint rig.
+- 56 starters across eight skeletons. Eight animal, story and machine starters sit alongside 12 humanoid roles in four palettes. The White Rabbit and Cheshire Cat use original drawings inspired by Lewis Carroll’s [1865 story](https://www.gutenberg.org/ebooks/11).
 - Skin editing tools for joints, outfits, image cutouts, sprite sheets and JSON.
 - Shared image/sprite/body editing API, local HTTP routes and 12 MCP tools.
 - BYOK text editing returns validated drafts for review; copy a full edit prompt for an AI app.
@@ -34,7 +48,7 @@ npm test
 npm run demo
 ```
 
-Open http://127.0.0.1:4321. Requires Node 24+. React 19 is an optional peer, used only by the React entry.
+Open [Studio](http://127.0.0.1:4321/studio.html). Requires Node 24+. React 19 is an optional peer, used only by the React entry.
 
 ## Connect your own AI
 

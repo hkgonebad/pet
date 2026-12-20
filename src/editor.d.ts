@@ -6,7 +6,21 @@ export function polygonPath(
 export function blankSkin(): Skin;
 export function removeJoint(skin: Skin, id: string): Skin;
 export function addJoint(skin: Skin, parent: string, id: string, shape?: "ellipse" | "rect"): Skin;
+export function addEffect(
+  skin: Skin,
+  parent: string,
+  move: string,
+  frame: number,
+  effect: "spark" | "bolt" | "pulse",
+): Skin;
 export function countFields(value: unknown): number;
+export function saveMove(
+  skin: Skin,
+  name: string,
+  clip: Skin["actions"][string],
+  options?: { replace?: boolean; signature?: boolean },
+): Skin;
+export function setSignature(skin: Skin, name: string): Skin;
 export function imageSkin(
   name: string,
   width: number,
@@ -22,6 +36,19 @@ export function spriteSkin(options: {
   columns?: number;
   rows?: number;
   frames?: number[];
+  /** Sheet 0 is href. Extra sheets start at 1 and use the same display size. */
+  extraSheets?: { href: string; columns: number; rows: number }[];
+  moves?: Record<
+    string,
+    | number
+    | number[]
+    | {
+        frames: number[];
+        sheet?: number;
+        duration?: number;
+        repeat?: boolean;
+      }
+  >;
   duration?: number;
   pixelated?: boolean;
 }): Skin;

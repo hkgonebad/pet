@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pet Studio · Make a pet for your app</title>
+<meta name="description" content="Choose a character, change its personality and animate a signature move. Export a working pet for your site. Free, open source and no sign-in.">
+<meta property="og:title" content="Pet Studio · Make a pet for your app">
+<meta property="og:description" content="Give a pet its own personality and moves. Bring your own art or remix a starter.">
+<meta property="og:image" content="https://hkgonebad.github.io/pet/screenshots/studio.png">
+<link rel="stylesheet" href="./demo/playground.css">
+<script type="module" src="./demo/playground.js"></script>
+</head>
+<body>
+<header>
+<h1><svg aria-hidden="true" viewBox="0 0 36 36"><path fill="currentColor" d="M3 5q0-5 5-2l7 6h6l7-6q5-3 5 2v16q0 12-15 12T3 21Z"/><path stroke="#121411" stroke-width="4" stroke-linecap="round" d="M12 17v5m12-5v5"/></svg>Pet Studio</h1>
+<a href="https://github.com/hkgonebad/pet" aria-label="Pet on GitHub" target="_blank" rel="noopener">GitHub ↗</a>
+<a class="gallery-only" href="./">Gallery</a>
+<a class="local-only" href="./ai-settings.html" target="_blank" rel="noopener">AI settings</a>
+<button type="button" id="import" aria-haspopup="dialog">Import</button>
+<button type="button" class="primary" id="export">Export JSON</button>
+</header>
+<dialog id="import-box" aria-labelledby="import-heading">
+<div class="row"><h2 id="import-heading">Import to Studio</h2><button type="button" id="close-import" aria-label="Close import">✕</button></div>
+<p>Open a skin, image or ZIP of skin JSON files. Your files stay in this tab.</p>
+<button id="choose-file" type="button" class="primary">Choose file or ZIP</button>
+<input id="file" type="file" accept=".zip,.json,.svg,.png,.jpg,.jpeg,.webp" hidden>
+<form id="sprite-form">
+<h2>Make a sprite</h2>
+<p>Use a PNG or WebP grid with one pose per cell, read across each row. Studio compresses large sheets unless you keep pixel edges sharp.</p>
+<div class="pair">
+<label>Columns<input id="columns" type="number" min="1" max="64" value="4" required></label>
+<label>Rows<input id="rows" type="number" min="1" max="64" value="2" required></label>
+</div>
+<label class="check"><input type="checkbox" id="pixelated"> Keep pixel edges sharp</label>
+<button type="submit">Choose sprite sheet</button>
+<input id="sheet" type="file" accept="image/png,image/webp" hidden>
+</form>
+<p id="import-error" role="alert" hidden></p>
+</dialog>
+<main>
+<aside>
+<div class="row"><h2>Characters</h2><small id="count"></small></div>
+<div id="library">
+<select id="collection" aria-label="Character collection"><option value="starters">Starter pets (56)</option><option value="fan">Fan gallery (102)</option><option value="pack" hidden>Imported pack</option></select>
+<input type="search" id="search" placeholder="Find a character" aria-label="Find a character">
+</div>
+<div id="list"></div>
+<button type="button" id="new">+ New character</button>
+</aside>
+<section id="stage" aria-label="Preview">
+<div class="row"><small id="info"></small><button type="button" id="share">Copy starter link</button><button type="button" id="pause" aria-pressed="false">Pause</button></div>
+<div id="scene"><button type="button" id="art" aria-label="Tap the pet"></button></div>
+<div id="caption"><p id="line-view" role="status" hidden></p><h2 id="name">Loading pet</h2><p id="mood"></p></div>
+<div id="moves" aria-label="Play moves"></div>
+</section>
+<section id="edit" aria-label="Edit character">
+<nav aria-label="Tools"><button type="button" data-tab="nature">Personality</button><button type="button" data-tab="body">Body</button><button type="button" data-tab="motion">Motion</button><button type="button" data-tab="json">JSON</button></nav>
+<div id="nature">
+<h2>Traits</h2><p id="traits"></p><div id="sliders"></div>
+<label class="check"><input type="checkbox" id="memory"> Remember interactions this session</label>
+<div class="row"><h2>Feelings</h2><button type="button" id="reset">Reset</button></div><p id="feelings"></p>
+</div>
+<div id="body" hidden>
+<h2>Joints</h2><p>Select a part on the stage or choose a joint.</p>
+<select id="joint" aria-label="Joint"></select><div id="bone" class="pair"></div>
+<div class="row joint-tools"><input id="joint-name" aria-label="New joint name" placeholder="Joint name"><button type="button" id="add">Add</button><button type="button" id="remove">Remove</button></div>
+<h2>Colors</h2><div id="colors"></div><label>Outfit<select id="outfit"></select></label>
+</div>
+<div id="motion" hidden>
+<div class="row"><h2>Moves</h2><button type="button" id="signature">Make signature</button></div>
+<select id="clip" aria-label="Move"></select>
+<div class="row new-move"><input type="text" maxlength="64" id="move-name" placeholder="Move name" aria-label="New move name"><button type="button" id="create">New</button><button type="button" id="duplicate">Copy</button></div>
+<div class="row"><button id="play" type="button" class="primary">Play</button><button id="stop" type="button">Stop</button><label class="check"><input id="loop" type="checkbox"> Loop</label><label class="length"><input type="number" id="duration" min="100" max="60000" aria-label="Length in milliseconds"> ms</label></div>
+<label id="voice-picker" hidden>Dialogue style<select id="voice"><option value="">Use pet traits</option></select></label>
+<div class="row line-tools"><span id="label-line">Dialogue</span><button type="button" id="draft-line" class="local-only">Suggest with AI</button></div>
+<input type="text" maxlength="140" id="line" aria-labelledby="label-line" placeholder="What should this pet say?">
+<div id="suggestion" hidden><p id="draft-text"></p><button type="button" id="apply-line">Use line</button> <button type="button" id="skip-line">Discard</button></div>
+<label class="check"><input id="smooth" type="checkbox"> Smooth timing</label>
+<div class="row"><h2>Keyframes</h2><output id="progress" for="time">50%</output></div>
+<input id="time" type="range" min="0" max="100" step="0.1" aria-label="Pose time">
+<div class="row"><select id="frame" aria-label="Frame"></select><button type="button" id="insert">Add frame</button><button type="button" id="delete-frame">Remove</button></div>
+<p>Drag the timeline to add a frame. Pick a joint on the pet to edit its pose.</p>
+<label>Joint<select id="moving"></select></label>
+<div class="row"><select id="effect" aria-label="Effect"><option value="spark">Spark</option><option value="bolt">Bolt</option><option value="pulse">Pulse</option></select><button type="button" id="add-effect">Add effect</button></div>
+<label>Angle in degrees<input type="number" step="any" id="angle"></label>
+<div class="pair">
+<label>Left / right<input type="number" step="any" id="x"></label><label>Up / down<input type="number" step="any" id="y"></label>
+<label>Width<input type="number" step="0.05" id="scaleX" min="0.1" max="4"></label><label>Height<input type="number" step="0.05" id="scaleY" min="0.1" max="4"></label>
+</div>
+<h2>Part visibility</h2>
+<label>Drawing part<select id="part"></select></label>
+<label id="cell-label" hidden>Sprite cell <span id="cell-range"></span><input id="cell" type="number" min="0" step="1"></label>
+<label>Opacity <output id="amount" for="opacity"></output><input type="range" min="0" max="100" id="opacity" aria-label="Part opacity"></label>
+</div>
+<div id="json" hidden>
+<h2>Skin JSON</h2><textarea id="code" spellcheck="false" aria-label="Skin JSON"></textarea>
+<div class="row"><button type="button" id="apply" class="primary">Apply JSON</button><button type="button" id="revert">Discard draft</button></div>
+<h2>AI draft</h2><p>Copy a prompt for your AI app. It includes the full skin and any embedded images.</p><p class="local-only">Ask AI sends your request and skin to the local server. It replaces image links and embedded images with placeholders before contacting your provider. Review the draft before applying it.</p>
+<textarea id="request" aria-label="Edit request" placeholder="Give my pet a striped tail"></textarea>
+<div class="row"><button type="button" id="copy">Copy AI prompt</button><button type="button" id="ask" class="local-only">Ask AI</button></div>
+</div>
+</section>
+</main>
+<footer><span id="status" role="status">Select a pet to get started.</span><button type="button" id="undo" disabled>Undo</button></footer>
+</body></html>

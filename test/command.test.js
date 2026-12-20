@@ -20,6 +20,10 @@ test("commands cover every joint, reject invalid changes and accept a host-added
     readCommand(skin, { action: "wave", pose: { bones: { "extra-wing": { rotate: 99999 } } } }),
   );
   assert.throws(() => readCommand(skin, { action: "missing" }));
+  assert.equal(readCommand(skin, { action: "wave", duration: 5000 }).duration, 5000);
+  for (const duration of [99, 60001, NaN, "100", 100.5, null])
+    assert.throws(() => readCommand(skin, { action: "wave", duration }));
+  assert.throws(() => readCommand(skin, { duration: 200 }));
   assert.throws(() => readCommand(skin, { run: "code" }));
   assert.equal(JSON.stringify(skin), before);
 });

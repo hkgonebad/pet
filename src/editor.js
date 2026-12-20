@@ -1,5 +1,5 @@
 import { makeSkin } from "./presets.js";
-import { readSkin } from "./skin.js";
+import { checkId, readSkin } from "./skin.js";
 
 /** Build a closed outline. Mirror every point, not just the toe or tip. */
 export function polygonPath(points, mirrorX = false) {
@@ -70,9 +70,97 @@ export function addJoint(value, parent, id, shape = "ellipse") {
   skin.parts.push({ id: `${id}-shape`, bone: id, shape, attrs });
   return readSkin(skin);
 }
+const effects = {
+  spark: {
+    shape: "path",
+    attrs: { d: "M0 -19L5 -5L18 0L5 5L0 19L-5 5L-18 0L-5 -5Z", fill: "#ffe89a" },
+  },
+  bolt: {
+    shape: "path",
+    attrs: {
+      d: "M-2 -23H12L3 -6H14L-11 23L-4 3H-14Z",
+      fill: "#ffd453",
+      stroke: "#fff4cd",
+      "stroke-width": 1.5,
+    },
+  },
+  pulse: {
+    shape: "circle",
+    attrs: { cx: 0, cy: 0, r: 16, stroke: "#8ff4e1", "stroke-width": 4, fill: "none" },
+  },
+};
+// Each effect is a normal joint, so the same pose and removal tools work on it.
+export function addEffect(value, parent, move, frame, effect) {
+  const skin = readSkin(value);
+  if (typeof effect !== "string" || !Object.hasOwn(effects, effect))
+    throw new TypeError("Choose a known effect.");
+  checkId(parent);
+  checkId(move);
+  const frames = Object.hasOwn(skin.actions, move) && skin.actions[move].frames;
+  if (!Number.isInteger(frame) || !frames?.[frame])
+    throw new TypeError("Choose an existing frame.");
+  let id = effect,
+    i = 1;
+  while (skin.bones.some((b) => b.id === id) || skin.parts.some((p) => p.id === id))
+    id = effect + "-" + ++i;
+  const { shape, attrs } = effects[effect];
+  skin.bones.push({
+    id,
+    parent,
+    x: 0,
+    y: 0,
+    min: -180,
+    max: 180,
+    travel: Math.min(512, Math.max(skin.width, skin.height)),
+  });
+  skin.parts.push({ id, bone: id, shape, attrs: { ...attrs, opacity: 0 } });
+  frames[frame].pose.parts[id] = { opacity: 1 };
+  return readSkin(skin);
+}
 export function countFields(value) {
   if (value === null || typeof value !== "object") return 1;
   return Object.values(value).reduce((sum, v) => sum + countFields(v), 0);
+}
+function chooseSignature(skin, name) {
+  const previous = skin.nature?.signature;
+  const rules = skin.behavior;
+  skin.nature = {
+    mood: rules.idleMood,
+    traits: "",
+    source: skin.credit.source.slice(0, 500),
+    ...skin.nature,
+    signature: name,
+  };
+  rules.events["task.done"] = name;
+  if (rules.idleAction === previous) rules.idleAction = name;
+  if (previous && previous !== name) {
+    if (rules.idleActions.some((item) => item.action === name))
+      rules.idleActions = rules.idleActions.filter((item) => item.action !== previous);
+    else for (const item of rules.idleActions) if (item.action === previous) item.action = name;
+  }
+}
+
+// Update the clip and its behavior timing together, without changing the caller's skin.
+export function saveMove(value, name, clip, { replace = false, signature = false } = {}) {
+  if (typeof replace !== "boolean" || typeof signature !== "boolean")
+    throw new TypeError("Move options must be true or false.");
+  checkId(name);
+  if (!clip || !Number.isInteger(clip.duration))
+    throw new TypeError("Use a move with a length in whole milliseconds.");
+  const skin = readSkin(value?.behavior === undefined ? { ...value, behavior: {} } : value);
+  if (!replace && Object.hasOwn(skin.actions, name))
+    throw new TypeError("That move already exists.");
+  skin.actions[name] = clip;
+  const rules = skin.behavior;
+  const existing = Object.hasOwn(rules.actions, name) ? rules.actions[name] : {};
+  rules.actions[name] = { mood: rules.idleMood, ...existing, durationMs: clip.duration };
+  if (signature) chooseSignature(skin, name);
+  return readSkin(skin);
+}
+export function setSignature(value, name) {
+  checkId(name);
+  if (!Object.hasOwn(value.actions, name)) throw new TypeError("Choose an existing move.");
+  return saveMove(value, name, value.actions[name], { replace: true, signature: true });
 }
 /** Turn a flat image into a frame-based pet. Each cell is a complete pose. */
 export function spriteSkin({
@@ -83,39 +171,100 @@ export function spriteSkin({
   columns = 1,
   rows = 1,
   frames,
+  moves,
+  extraSheets = [],
   duration = 1000,
   pixelated = true,
 }) {
-  const sequence = frames ?? Array.from({ length: Math.min(columns * rows, 119) }, (_, i) => i);
-  if (!Array.isArray(sequence) || !sequence.length || sequence.length > 119)
-    throw new TypeError("Use 1 to 119 sprite frames.");
-  const skin = imageSkin(name, width, height, [
-    {
-      id: "picture",
-      bone: "body",
-      shape: "sprite",
-      attrs: {
-        href,
-        x: 0,
-        y: 0,
-        width,
-        height,
-        columns,
-        rows,
-        frame: sequence[0],
-        pixelated: pixelated ? 1 : 0,
-      },
+  if (!Array.isArray(extraSheets) || extraSheets.length > 7)
+    throw new TypeError("Use up to eight sprite sheets.");
+  if (
+    moves !== undefined &&
+    (!moves ||
+      typeof moves !== "object" ||
+      Array.isArray(moves) ||
+      Object.keys(moves).length > 120 ||
+      (frames !== undefined && Object.hasOwn(moves, "idle")))
+  )
+    throw new TypeError("Use a map of up to 120 moves. Set idle frames only once.");
+  if (frames !== undefined && !Array.isArray(frames))
+    throw new TypeError("Use an array of sprite frames.");
+  const sheets = [{ href, columns, rows }, ...extraSheets];
+  const parts = sheets.map(({ href, columns, rows }, index) => ({
+    id: index ? "picture-" + index : "picture",
+    bone: "body",
+    shape: "sprite",
+    attrs: {
+      href,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      columns,
+      rows,
+      frame: 0,
+      opacity: index ? 0 : 1,
+      pixelated: pixelated ? 1 : 0,
     },
-  ]);
-  const clip = {
-    duration,
-    repeat: true,
-    frames: [...sequence, sequence[0]].map((frame, i) => ({
-      at: i / sequence.length,
-      pose: { parts: { picture: { frame } } },
-    })),
-  };
-  skin.actions = { idle: clip };
+  }));
+  const skin = imageSkin(name, width, height, parts);
+  const idle =
+    frames ?? (moves ? [0] : Array.from({ length: Math.min(columns * rows, 119) }, (_, i) => i));
+  skin.actions = {};
+  for (const [action, value] of Object.entries({ idle, ...moves })) {
+    checkId(action);
+    const spec =
+      typeof value === "number"
+        ? { frames: [value] }
+        : Array.isArray(value)
+          ? { frames: value }
+          : value;
+    if (
+      !spec ||
+      !Array.isArray(spec.frames) ||
+      !spec.frames.length ||
+      spec.frames.length > 119 ||
+      Object.keys(spec).some((k) => !["frames", "sheet", "duration", "repeat"].includes(k))
+    )
+      throw new TypeError("Use 1 to 119 sprite frames per move.");
+    const {
+      sheet = 0,
+      frames: sequence,
+      repeat = ["idle", "talking", "thinking"].includes(action),
+    } = spec;
+    if (!Number.isInteger(sheet) || !parts[sheet]) throw new TypeError("Unknown sprite sheet.");
+    if (Array.from(sequence).some((frame) => !Number.isInteger(frame)))
+      throw new TypeError("Use whole numbers for sprite frames.");
+    // A move uses one sheet throughout. Other sheets stay hidden, even between frames.
+    const pose = (frame) => ({
+      parts: Object.fromEntries(
+        parts.map(({ id }, i) => [
+          id,
+          parts.length === 1 ? { frame } : i === sheet ? { frame, opacity: 1 } : { opacity: 0 },
+        ]),
+      ),
+    });
+    skin.actions[action] = {
+      duration: spec.duration ?? duration,
+      repeat,
+      frames: [...sequence, repeat ? sequence[0] : sequence.at(-1)].map((frame, i) => ({
+        at: i / sequence.length,
+        pose: pose(frame),
+      })),
+    };
+    if (action === "idle")
+      for (const part of skin.parts)
+        Object.assign(part.attrs, skin.actions.idle.frames[0].pose.parts[part.id]);
+  }
+  if (moves) {
+    const rules = readSkin({ ...skin, behavior: {} }).behavior;
+    for (const [id, clip] of Object.entries(skin.actions))
+      rules.actions[id] = {
+        mood: rules.actions[id]?.mood ?? rules.idleMood,
+        durationMs: clip.duration,
+      };
+    skin.behavior = rules;
+  }
   return readSkin(skin);
 }
 export function imageSkin(name, width, height, parts, bones) {

@@ -1,6 +1,17 @@
 export { bindPet, createPetState } from "./behavior.js";
-export { getControls, readCommand } from "./command.js";
-export { addJoint, blankSkin, imageSkin, polygonPath, removeJoint, spriteSkin } from "./editor.js";
+export { bodies, makeBody, makeStarter, starters } from "./bodies.js";
+export { createGestures, getControls, readCommand } from "./command.js";
+export {
+  addEffect,
+  addJoint,
+  blankSkin,
+  imageSkin,
+  polygonPath,
+  removeJoint,
+  saveMove,
+  setSignature,
+  spriteSkin,
+} from "./editor.js";
 export { bindPetMenu } from "./menu.js";
 export { createPet } from "./mount.js";
 export { makeSkin, presets } from "./presets.js";

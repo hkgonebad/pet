@@ -45,12 +45,23 @@ export type Skin = {
   }[];
   actions: Record<
     string,
-    { duration: number; repeat: boolean; frames: { at: number; pose: Pose }[] }
+    {
+      duration: number;
+      repeat: boolean;
+      smooth?: boolean;
+      line?: string;
+      frames: { at: number; pose: Pose }[];
+    }
   >;
   expressions: Record<string, Pose>;
   outfits: Record<string, Pose>;
 };
+export function checkId(value: unknown): void;
 export function readSkin(value: unknown): Skin;
+export function resolveSkinBehavior(
+  skin: Skin,
+  behavior?: BehaviorSettings,
+): Required<BehaviorSettings>;
 export function readPose(skin: Skin, value: unknown): Required<Pose>;
 export function readPartAttrs(shape: string, value: unknown): PartAttrs;
 export function sampleAction(skin: Skin, name: string, progress: number): Required<Pose>;

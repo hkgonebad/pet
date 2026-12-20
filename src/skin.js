@@ -11,7 +11,7 @@ const keys = (v, allowed) => {
   if (!record(v) || Object.keys(v).some((k) => !allowed.includes(k)))
     fail("Unknown or invalid skin field.");
 };
-const id = (v) => {
+export const checkId = (v) => {
   if (typeof v !== "string" || !ID.test(v) || ["constructor", "prototype", "__proto__"].includes(v))
     fail("Use a short plain name for each part.");
 };
@@ -108,8 +108,9 @@ export function readPose(skin, value) {
 export function readSkin(value) {
   if (!record(value)) fail("A skin must be a JSON object.");
   // Validate a plain JSON copy: skins are data, never executable JS or raw SVG.
-  if (JSON.stringify(value).length > 1048576) fail("Skin is larger than 1 MB.");
-  const skin = JSON.parse(JSON.stringify(value));
+  const json = JSON.stringify(value);
+  if (new TextEncoder().encode(json).length > 1048576) fail("Skin is larger than 1 MB.");
+  const skin = JSON.parse(json);
   keys(skin, [
     "version",
     "id",
@@ -128,7 +129,7 @@ export function readSkin(value) {
     "bodyRoles",
   ]);
   if (skin.version !== 1) fail("Unsupported skin version.");
-  id(skin.id);
+  checkId(skin.id);
   if (typeof skin.name !== "string" || !skin.name.trim() || skin.name.length > 80)
     fail("Skin name is required.");
   keys(skin.credit, ["author", "license", "source"]);
@@ -142,7 +143,7 @@ export function readSkin(value) {
   const boneIds = new Set();
   for (const bone of skin.bones) {
     keys(bone, ["id", "parent", "x", "y", "min", "max", "travel", "scaleX", "scaleY"]);
-    id(bone.id);
+    checkId(bone.id);
     if (boneIds.has(bone.id) || (bone.parent !== null && !boneIds.has(bone.parent)))
       fail("Bones need unique names; parents must come before children.");
     if (
@@ -163,7 +164,7 @@ export function readSkin(value) {
   const partIds = new Set();
   for (const part of skin.parts) {
     keys(part, ["id", "bone", "shape", "attrs"]);
-    id(part.id);
+    checkId(part.id);
     if (partIds.has(part.id) || !boneIds.has(part.bone)) fail("Invalid part name or parent bone.");
     part.attrs = { opacity: 1, ...readPartAttrs(part.shape, part.attrs) };
     if (
@@ -201,7 +202,7 @@ export function readSkin(value) {
   for (const key of ["expressions", "outfits"]) {
     if (!record(skin[key]) || Object.keys(skin[key]).length > 128) fail("Invalid skin " + key);
     for (const [name, pose] of Object.entries(skin[key])) {
-      id(name);
+      checkId(name);
       skin[key][name] = readPose(skin, pose);
     }
   }
@@ -212,8 +213,15 @@ export function readSkin(value) {
   )
     fail("Skin needs an idle action.");
   for (const [name, action] of Object.entries(skin.actions)) {
-    id(name);
-    keys(action, ["duration", "repeat", "frames"]);
+    checkId(name);
+    keys(action, ["duration", "repeat", "frames", "smooth", "line"]);
+    if (action.smooth !== undefined && typeof action.smooth !== "boolean")
+      fail("Smooth timing must be true or false.");
+    if (
+      action.line !== undefined &&
+      (typeof action.line !== "string" || action.line.length > 140 || /[\r\n]/.test(action.line))
+    )
+      fail("Use one line of dialogue up to 140 characters.");
     if (
       !number(action.duration, 100, 60000) ||
       typeof action.repeat !== "boolean" ||
@@ -234,7 +242,24 @@ export function readSkin(value) {
       fail("Actions must start at 0 and finish at 1.");
   }
   if (skin.behavior !== undefined) {
-    skin.behavior = readBehavior(skin.behavior);
+    const config = readBehavior(skin.behavior);
+    // Idle-only sprites can carry traits without inventing missing moves.
+    const hasAction = (name) => Object.hasOwn(skin.actions, name);
+    for (const key of ["idleAction", "tapAction", "repeatTapAction"]) {
+      if (skin.behavior[key] === undefined && !hasAction(config[key])) {
+        config.actions.idle ??= { mood: config.idleMood, durationMs: skin.actions.idle.duration };
+        config[key] = "idle";
+      }
+    }
+    for (const key of ["events", "hover"]) {
+      if (skin.behavior[key] === undefined) {
+        for (const [name, action] of Object.entries(config[key]))
+          if (!hasAction(action)) delete config[key][name];
+      }
+    }
+    if (skin.behavior.regions === undefined)
+      config.regions = config.regions.filter((r) => Object.hasOwn(config.hover, r.name));
+    skin.behavior = config;
     const used = [
       ...skin.behavior.idleActions.map((choice) => choice.action),
       skin.behavior.idleAction,
@@ -256,6 +281,25 @@ export function readSkin(value) {
   if (skin.world !== undefined) skin.world = readWorldRules(skin.world);
   return skin;
 }
+
+export function resolveSkinBehavior(skin, behavior) {
+  const config = { ...skin.behavior, ...behavior };
+  if (
+    behavior !== undefined &&
+    (!record(behavior) ||
+      ["memory", "personality", "actions", "feelingChanges"].some(
+        (key) => behavior[key] !== undefined && !record(behavior[key]),
+      ))
+  )
+    throw new TypeError("Invalid behavior settings.");
+  for (const key of ["personality", "memory", "actions", "feelingChanges"])
+    if (behavior?.[key] && skin.behavior?.[key])
+      config[key] = { ...skin.behavior[key], ...behavior[key] };
+  const mood = skin.nature?.mood;
+  config.idleMood =
+    behavior?.idleMood ?? (mood?.trim() && mood.length <= 40 ? mood : skin.behavior?.idleMood);
+  return readBehavior(config);
+}
 function blend(a, b, t) {
   return typeof a === "number" && typeof b === "number" ? a + (b - a) * t : t < 0.5 ? a : b;
 }
@@ -266,7 +310,8 @@ export function sampleAction(skin, name, progress) {
   const right = action.frames.findIndex((f) => f.at >= progress);
   const a = action.frames[Math.max(0, right - 1)],
     b = action.frames[Math.max(0, right)];
-  const t = a === b ? 0 : (progress - a.at) / (b.at - a.at);
+  const u = a === b ? 0 : (progress - a.at) / (b.at - a.at);
+  const t = action.smooth ? u * u * (3 - 2 * u) : u;
   const pose = { bones: {}, parts: {} };
   for (const bone of skin.bones) {
     pose.bones[bone.id] = {};

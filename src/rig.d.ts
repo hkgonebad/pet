@@ -2,6 +2,7 @@ import type { PetController } from "./behavior.js";
 import type { Pose, Skin } from "./skin.js";
 export type PetCommand = {
   action?: string;
+  duration?: number;
   expression?: string | null;
   outfit?: string | null;
   pose?: Pose | null;
@@ -23,4 +24,4 @@ export function mountRig(
     onPoint?: (point: { part: string; bone: string; zone: string; near: number }) => void;
   },
 ): Rig;
-export function commandFromText(text: string, skin: Skin): PetCommand;
+export { commandFromText } from "./command.js";

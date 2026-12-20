@@ -1,10 +1,22 @@
 import { readBehavior } from "./settings.js";
+
+const firstFeelings = Object.freeze({
+  energy: 75,
+  comfort: 70,
+  trust: 50,
+  boredom: 0,
+  annoyance: 0,
+});
 export const actions = ["wave", "happy", "dance", "shy", "look", "rest"];
 
 export function clampPosition(point, box, viewport) {
-  const maxX = Math.max(8, viewport.width - box.width - 8);
-  const maxY = Math.max(8, viewport.height - box.height - 8);
-  return { x: Math.max(8, Math.min(maxX, point.x)), y: Math.max(8, Math.min(maxY, point.y)) };
+  const { top = 0, right = 0, bottom = 0, left = 0 } = viewport.insets ?? {};
+  const maxX = Math.max(8, viewport.width - box.width - 8 - right);
+  const maxY = Math.max(8, viewport.height - box.height - 8 - bottom);
+  return {
+    x: Math.min(maxX, Math.max(8 + left, point.x)),
+    y: Math.min(maxY, Math.max(8 + top, point.y)),
+  };
 }
 
 export function createPetState(appearances = ["default"], settings = {}) {
@@ -21,10 +33,11 @@ export function createPetState(appearances = ["default"], settings = {}) {
     phase: "idle",
     action: null,
     actionVersion: 0,
+    actionDuration: null,
     mood: behavior.idleMood,
     auto: true,
-    energy: 75,
-    comfort: 70,
+    energy: firstFeelings.energy,
+    comfort: firstFeelings.comfort,
     reason: "Ready",
     source: null,
     settling: false,
@@ -36,6 +49,7 @@ export function createPetState(appearances = ["default"], settings = {}) {
     side: "right",
     position: null,
     dragging: false,
+    feelings: firstFeelings,
   });
   const initial = state;
   const listeners = new Set();
@@ -45,24 +59,42 @@ export function createPetState(appearances = ["default"], settings = {}) {
   let lastAction = null;
   const played = new Map();
   const bound = (n) => Math.max(0, Math.min(100, n));
+  let personality = behavior.personality;
   let started = false;
   let lastZone = "";
   let hoverUntil = 0;
   let clickCount = 0;
   let clickUntil = 0;
+  const interactions = [];
+  function remember(kind) {
+    if (!behavior.memory.rememberInteractions) return;
+    const now = Date.now(),
+      cutoff = now - behavior.memory.forgetAfterMinutes * 60000;
+    while (interactions.length && interactions[0].at < cutoff) interactions.shift();
+    interactions.push({ kind, at: now });
+    if (interactions.length > 64) interactions.shift();
+  }
   function update(patch) {
+    // Keep the original energy and comfort fields in sync for existing hosts.
+    if (patch.feelings || patch.energy !== undefined || patch.comfort !== undefined) {
+      const feelings = { ...state.feelings, ...patch.feelings };
+      for (const key of ["energy", "comfort"]) {
+        feelings[key] = patch[key] = bound(patch[key] ?? feelings[key]);
+      }
+      patch.feelings = Object.freeze(feelings);
+    }
     if (Object.entries(patch).every(([key, value]) => Object.is(state[key], value))) return;
     state = Object.freeze({ ...state, ...patch });
     for (const listener of listeners) listener();
   }
-  const canReact = () =>
+  const canInteract = () =>
     started &&
     !state.paused &&
-    !state.reducedMotion &&
     !state.suspended &&
     !state.hidden &&
     state.phase === "idle" &&
     !state.dragging;
+  const canReact = () => canInteract() && !state.reducedMotion;
   function clearTimers() {
     clearTimeout(timer);
     clearTimeout(idleTimer);
@@ -73,6 +105,7 @@ export function createPetState(appearances = ["default"], settings = {}) {
     if (canReact() && state.auto && !state.action && !state.settling && behavior.idleAfterMs > 0)
       idleTimer = setTimeout(
         () => {
+          update({ feelings: { ...state.feelings, boredom: bound(state.feelings.boredom + 5) } });
           if (!surprise("idle")) idle();
         },
         behavior.idleAfterMs + Math.random() * behavior.idleJitterMs,
@@ -91,48 +124,97 @@ export function createPetState(appearances = ["default"], settings = {}) {
         state.energy <= (choice.maxEnergy ?? 100) &&
         state.comfort >= (choice.minComfort || 0),
     );
+    const interest =
+      personality.playfulness +
+      personality.curiosity +
+      (state.feelings.trust - firstFeelings.trust) +
+      state.feelings.boredom -
+      state.feelings.annoyance;
+    const weight = (item) => {
+      const preference =
+        item.action === "rest"
+          ? 200 - interest
+          : item.action === "look"
+            ? 2 * personality.curiosity
+            : interest;
+      return item.weight * Math.max(0.1, preference / 100);
+    };
     if (available.some((choice) => choice.action !== lastAction))
       available = available.filter((choice) => choice.action !== lastAction);
     if (!available.length) return false;
-    let pick = Math.random() * available.reduce((sum, choice) => sum + choice.weight, 0);
+    let pick = Math.random() * available.reduce((sum, choice) => sum + weight(choice), 0);
     const choice =
       available.find((item) => {
-        pick -= item.weight;
+        pick -= weight(item);
         return pick < 0;
       }) || available.at(-1);
     return act(choice.action, undefined, source);
+  }
+  function nextFeelings(source, reaction = {}) {
+    const changes = Object.hasOwn(behavior.feelingChanges, source)
+      ? behavior.feelingChanges[source]
+      : {};
+    const repeat = source === "repeat-tap";
+    const trust =
+      source === "tap"
+        ? Math.round(personality.friendliness / 10)
+        : repeat
+          ? -3
+          : source.startsWith("touch:")
+            ? 2
+            : 0;
+    const annoyance = repeat
+      ? 3 +
+        Math.round((personality.sensitivity + 100 - personality.patience + personality.ego) / 12)
+      : -5;
+    const { feelings } = state;
+    return {
+      energy: bound(feelings.energy + (changes.energy ?? reaction.energy ?? 0)),
+      comfort: bound(feelings.comfort + (changes.comfort ?? reaction.comfort ?? 0)),
+      trust: bound(feelings.trust + (changes.trust ?? trust)),
+      annoyance: bound(feelings.annoyance + (changes.annoyance ?? annoyance)),
+      boredom:
+        changes.boredom !== undefined
+          ? bound(feelings.boredom + changes.boredom)
+          : source === "idle"
+            ? feelings.boredom
+            : 0,
+    };
   }
   function act(action, duration, source = "action", clip) {
     if (clips && !Object.hasOwn(clips, action)) return false;
     const rule = Object.hasOwn(behavior.actions, action) ? behavior.actions[action] : undefined;
     clip ??= clips && Object.hasOwn(clips, action) ? clips[action] : undefined;
     if (!rule && !clip) throw new TypeError("Unknown pet action.");
-    duration ??= rule?.durationMs ?? clip.duration;
+    duration ??= rule?.durationMs ?? clip?.duration;
     if (!Number.isFinite(duration) || duration < 100 || duration > 60000)
       throw new TypeError("Action duration must be 100 to 60000 ms.");
     if (!canReact()) return false;
     clearTimers();
     const reaction = rule ?? { mood: state.mood };
     lastAction = action;
+    remember(source);
     played.set(action, Date.now());
     update({
       action,
       actionVersion: state.actionVersion + 1,
+      actionDuration: duration,
       mood: reaction.mood,
       source,
       reason: source,
       settling: false,
-      energy: bound(state.energy + (reaction.energy || 0)),
-      comfort: bound(state.comfort + (reaction.comfort || 0)),
+      feelings: nextFeelings(source, reaction),
     });
     if (clip?.repeat && source === "action") return true;
     timer = setTimeout(() => {
       const holding = (reaction.holdMs || 0) > 0;
       update({
         action: null,
+        actionDuration: null,
         source: null,
         settling: holding,
         mood: holding ? reaction.mood : behavior.idleMood,
+        feelings: { ...state.feelings, boredom: bound(state.feelings.boredom + 1) },
       });
       if (holding)
         moodTimer = setTimeout(() => {
@@ -154,14 +236,24 @@ export function createPetState(appearances = ["default"], settings = {}) {
     clearTimers();
     update({
       action: null,
+      actionDuration: null,
       source: null,
       settling: false,
       mood: state.phase === "idle" ? behavior.idleMood : "busy",
     });
     idle();
   }
+  const getState = () => state;
+  const getActions = () => Object.keys(clips ?? behavior.actions);
   return {
-    getSnapshot: () => state,
+    getSnapshot: getState,
+    getState,
+    getAvailableActions: getActions,
+    getInteractionMemory: () =>
+      interactions
+        .filter((item) => item.at >= Date.now() - behavior.memory.forgetAfterMinutes * 60000)
+        .map(({ kind }) => kind),
+    getPersonality: () => ({ ...personality }),
     getServerSnapshot: () => initial,
     subscribe(listener) {
       listeners.add(listener);
@@ -175,13 +267,14 @@ export function createPetState(appearances = ["default"], settings = {}) {
     stop() {
       started = false;
       clearTimers();
+      interactions.length = 0;
     },
     act: (action, duration) => act(action, duration),
     playClip(action, duration, repeat = false) {
-      return act(action, undefined, "action", { duration, repeat });
+      return act(action, duration, "action", { duration, repeat });
     },
     clearAction: resetReaction,
-    getActions: () => Object.keys(clips ?? behavior.actions),
+    getActions,
     setClips(value) {
       clips = value;
       resetReaction();
@@ -199,7 +292,8 @@ export function createPetState(appearances = ["default"], settings = {}) {
       else idle();
     },
     settle() {
-      update({ energy: 75, comfort: 70, reason: "Reset" });
+      interactions.length = 0;
+      update({ reason: "Reset", feelings: firstFeelings });
       clickCount = 0;
       clickUntil = 0;
       resetReaction();
@@ -207,9 +301,11 @@ export function createPetState(appearances = ["default"], settings = {}) {
     setBehavior(settings) {
       const next = readBehavior(settings);
       behavior = next;
+      personality = next.personality;
+      interactions.length = 0;
       played.clear();
       lastAction = null;
-      update({ energy: 75, comfort: 70, reason: "Ready" });
+      update({ reason: "Ready", feelings: firstFeelings });
       lastZone = "";
       hoverUntil = 0;
       clickCount = 0;
@@ -220,7 +316,7 @@ export function createPetState(appearances = ["default"], settings = {}) {
       if (!Object.hasOwn(behavior.hover, zone) || !canReact()) return;
       if (lastZone === zone || Date.now() < hoverUntil) return;
       lastZone = zone;
-      hoverUntil = Date.now() + behavior.hoverDelayMs;
+      hoverUntil = Date.now() + behavior.hoverDelayMs * (1.5 - personality.confidence / 100);
       // Touch should not interrupt a chosen move or a reaction that is still settling.
       if (state.action || state.settling) return;
       act(behavior.hover[zone], undefined, `touch:${zone}`);
@@ -247,14 +343,26 @@ export function createPetState(appearances = ["default"], settings = {}) {
         clickCount >= behavior.repeatTapCount ? "repeat-tap" : "tap",
       );
     },
+    feel(name) {
+      if (
+        typeof name !== "string" ||
+        !Object.hasOwn(behavior.feelingChanges, name) ||
+        !canInteract()
+      )
+        return false;
+      remember(name);
+      update({ feelings: nextFeelings(name) });
+      return true;
+    },
     event(name) {
+      if (typeof name !== "string" || !Object.hasOwn(behavior.events, name)) return false;
       if (
         name === "world.land" &&
         state.reason === "world.throw" &&
         (state.action || state.settling)
       )
-        return;
-      if (Object.hasOwn(behavior.events, name)) act(behavior.events[name], undefined, name);
+        return false;
+      return act(behavior.events[name], undefined, name);
     },
     setPhase(phase) {
       if (!["idle", "thinking", "talking"].includes(phase))
@@ -283,10 +391,10 @@ export function createPetState(appearances = ["default"], settings = {}) {
       update({ hidden: Boolean(hidden) });
       resetReaction();
     },
-    setAppearance(appearance) {
+    setAppearance(appearance, wave = true) {
       if (!appearances.includes(appearance)) throw new TypeError("Unknown appearance.");
       update({ appearance });
-      act("wave");
+      if (wave) act("wave");
     },
     dock(side) {
       if (!["left", "right"].includes(side)) throw new TypeError("Unknown side.");
@@ -297,9 +405,10 @@ export function createPetState(appearances = ["default"], settings = {}) {
       if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y))
         throw new TypeError("Invalid pet position.");
       if (state.position?.x === position.x && state.position?.y === position.y) return;
-      update({ position: { x: position.x, y: position.y } });
+      update({ position: Object.freeze({ x: position.x, y: position.y }) });
     },
     drag(dragging) {
+      if (state.dragging === Boolean(dragging)) return;
       update({ dragging: Boolean(dragging) });
       resetReaction();
     },
@@ -307,7 +416,7 @@ export function createPetState(appearances = ["default"], settings = {}) {
 }
 
 /** Binds only the pet's own pointer events. It never reads page text or inputs. */
-export function bindPet(shell, handle, art, pet, { world } = {}) {
+export function bindPet(shell, handle, art, pet, { world, insets } = {}) {
   let start = null;
   let suppressClick = false;
   const doc = shell.ownerDocument;
@@ -315,6 +424,7 @@ export function bindPet(shell, handle, art, pet, { world } = {}) {
   const viewport = () => ({
     width: doc.documentElement.clientWidth,
     height: view.innerHeight,
+    insets: insets?.(),
   });
   function down(event) {
     if (event.button !== 0 || !event.isPrimary) return;

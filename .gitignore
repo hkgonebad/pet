@@ -14,6 +14,7 @@ lib/
 
 # Release outputs and local development files
 *.zip
+!/packs/pet-moves-102.zip
 *.log
 bun.lock
 AGENTS.md
@@ -21,6 +22,10 @@ AGENTS.md
 /avatars/
 /demo/*
 !/demo/embed.html
+!/demo/edit.js
+!/demo/pack.js
+!/demo/playground.css
+!/demo/playground.js
 !/demo/serve.js
 !/demo/ai-settings.html
 !/demo/ai-settings.css

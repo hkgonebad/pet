@@ -1,0 +1,23 @@
+# GitHub Pages serves the static Studio from main / (root).
+exclude:
+  # The README contains JSX examples. Serve the Studio at the project root.
+  - README.md
+  - node_modules
+  - dist
+  - lib
+  - test
+  - tools
+  - skills
+  - docs
+  - avatars
+  - demo/ai-settings.html
+  - demo/ai-settings.js
+  - demo/ai-settings.css
+  - demo/provider-settings.js
+  - demo/provider-store.js
+  - demo/serve.js
+  - src/server.js
+  - src/edit-server.js
+  - package.json
+  - package-lock.json
+  - server.example.json

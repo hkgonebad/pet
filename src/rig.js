@@ -1,14 +1,14 @@
 import { attentionPose, blinkParts, gazeBone, partZone } from "./attention.js";
 import { createPetState } from "./behavior.js";
 import { readCommand } from "./command.js";
-import { readSkin, sampleAction } from "./skin.js";
+import { readSkin, resolveSkinBehavior, sampleAction } from "./skin.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
 /** Joint-based 2D renderer. Artwork and motion come from validated JSON, not executable templates. */
 export function mountRig(target, value, { pet: shared, label, interactive = false, onPoint } = {}) {
   const skin = readSkin(value);
-  const pet = shared ?? createPetState(["default"], skin.behavior);
+  const pet = shared ?? createPetState(["default"], resolveSkinBehavior(skin));
   if (!shared) {
     pet.setClips(skin.actions);
     pet.setAuto(false);
@@ -18,6 +18,7 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
   const view = doc.defaultView;
   const svg = doc.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 " + skin.width + " " + skin.height);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", label || skin.name);
   svg.style.width = "100%";
@@ -79,9 +80,13 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
   const canLook = () => allowed() && pet.getSnapshot().phase === "idle";
   function draw(progress) {
     const pose = sampleAction(skin, action, progress);
+    const state = pet.getSnapshot();
     for (const extra of [
       outfit && skin.outfits[outfit],
-      pet.getSnapshot().settling && skin.expressions[pet.getSnapshot().mood],
+      (state.settling || state.action) &&
+        Object.hasOwn(skin.expressions, state.mood) &&
+        skin.expressions[state.mood],
+      state.source === "repeat-tap" && state.feelings.annoyance >= 20 && skin.expressions.annoyed,
       expression && skin.expressions[expression],
       manualPose,
     ]) {
@@ -103,7 +108,7 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
         p.rotate = Math.max(b.min, Math.min(b.max, p.rotate + patch.rotate));
         p.y = Math.max(-(b.travel || 0), Math.min(b.travel || 0, p.y + patch.y));
       }
-      if (!expression && action !== "fold-logo")
+      if (!expression)
         for (const [id, patch] of Object.entries(look.parts)) {
           if (manualPose?.parts[id]) continue;
           // A blink remains closed while the pupils follow the pointer.
@@ -164,6 +169,7 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
           width,
           height,
           opacity,
+          "pointer-events": opacity === 0 ? "none" : "auto",
           viewBox: `${(frame % columns) * width} ${Math.floor(frame / columns) * height} ${width} ${height}`,
           overflow: "hidden",
         }))
@@ -197,7 +203,11 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
       return;
     }
     const clip = skin.actions[action];
-    const elapsed = Math.max(0, now - start) / clip.duration;
+    const elapsed =
+      Math.max(0, now - start) /
+      (pet.getSnapshot().action === action
+        ? (pet.getSnapshot().actionDuration ?? clip.duration)
+        : clip.duration);
     draw(clip.repeat ? elapsed % 1 : Math.min(1, elapsed));
     if (!clip.repeat && elapsed >= 1) {
       finished = true;
@@ -312,7 +322,8 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
       let played = true;
       if (command.action) {
         const clip = skin.actions[command.action];
-        played = allowed() && pet.playClip(command.action, clip.duration, clip.repeat);
+        played =
+          allowed() && pet.playClip(command.action, command.duration ?? clip.duration, clip.repeat);
       }
       if (finished) draw(1);
       else tick(performance.now(), false);
@@ -334,30 +345,4 @@ export function mountRig(target, value, { pet: shared, label, interactive = fals
   };
 }
 
-/** Optional offline phrase helper. This is a small command map, not language understanding or AI. */
-export function commandFromText(text, skin) {
-  if (typeof text !== "string" || text.length > 500)
-    throw new TypeError("Use a short action phrase.");
-  const words = text
-    .toLowerCase()
-    .replace(/[^a-z0-9 _-]/g, " ")
-    .trim();
-  const exact = words.replaceAll(" ", "-");
-  if (Object.hasOwn(skin.actions, exact)) return { action: exact };
-  for (const [word, action] of [
-    ["wave", "wave"],
-    ["dance", "dance"],
-    ["happy", "happy"],
-    ["shy", "shy"],
-    ["rest", "rest"],
-    ["look", "look"],
-  ]) {
-    if (new RegExp("\\b" + word + "\\b").test(words) && Object.hasOwn(skin.actions, action))
-      return { action };
-  }
-  for (const name of Object.keys(skin.expressions))
-    if (words === name || words === "show " + name) return { expression: name };
-  throw new TypeError(
-    "No matching action. Use an action name or connect your own AI command adapter.",
-  );
-}
+export { commandFromText } from "./command.js";

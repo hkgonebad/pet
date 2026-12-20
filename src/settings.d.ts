@@ -1,4 +1,21 @@
 export type BehaviorSettings = {
+  personality?: Partial<
+    Record<
+      | "curiosity"
+      | "confidence"
+      | "patience"
+      | "friendliness"
+      | "ego"
+      | "playfulness"
+      | "sensitivity",
+      number
+    >
+  >;
+  memory?: { rememberInteractions?: boolean; forgetAfterMinutes?: number };
+  feelingChanges?: Record<
+    string,
+    Partial<Record<"energy" | "comfort" | "trust" | "annoyance" | "boredom", number>>
+  >;
   idleMood?: string;
   actions?: Record<
     string,

@@ -1,3 +1,4 @@
+import { applyProfile } from "./profiles.js";
 import { readSkin } from "./skin.js";
 
 const roles = [
@@ -42,19 +43,64 @@ export function makeSkin(presetId = "moss-wizard") {
     part(id, bone, "rect", { x, y, width, height, rx: 3, fill, ...extra });
   const ellipse = (id, bone, cx, cy, rx, ry, fill, extra = {}) =>
     part(id, bone, "ellipse", { cx, cy, rx, ry, fill, ...extra });
-  bone("root", null, 100, 156, -30, 30, 30);
+  const { role, palette } = preset;
+  const path = (id, joint, d, fill, attrs = {}) => part(id, joint, "path", { d, fill, ...attrs });
+  const dark = "#222539";
+  const light = "#fff2ce";
+  const heavy = ["knight", "astronaut", "android"].includes(role);
+  const small = ["dragon", "cat"].includes(role);
+  const leg = small ? 17 : heavy ? 23 : [24, 26, 22, 25][palette];
+  const hair = [
+    "M-34 3Q-43 -30 -15 -39Q11 -48 36 -24L32 -2L21 -20Q10 -8 -14 -8L-7 -16Q-20 -9 -25 -15Z",
+    "M-34 7Q-43 -20 -26 -31Q-17 -51 -1 -40Q21 -53 30 -30Q47 -23 33 4L23 -14Q13 -6 5 -16Q-6 -6 -17 -16L-23 -10Z",
+    "M-34 0L-38 -28L-26 -25L-24 -44L-8 -38L16 -51L13 -41L37 -35L30 -27L39 -15L30 3L20 -17L3 -10L8 -20L-17 -12L-23 -19Z",
+    "M-34 6C-48 -44 -8 -50 9 -36Q37 -45 33 5L20 -18L7 -26Q0 -11 -22 -9L-25 -17Z",
+  ][palette];
+  bone("root", null, 100, 164, -30, 30, 30);
   bone("hips", "root", 0, 0, -35, 35);
+  if (role === "dragon")
+    path(
+      "wings",
+      "root",
+      "M0 -26Q-45 -86 -75 -73Q-56 -49 -71 -12Q-39 -27 -24 4L0 -9L24 4Q39 -27 71 -12Q56 -49 75 -73Q45 -86 0 -26Z",
+      color.coat,
+      { stroke: color.trim, "stroke-width": 3 },
+    );
+  if (role === "cat")
+    path("tail", "root", "M15 25Q56 43 62 6T49 -25", "none", {
+      stroke: color.hair,
+      "stroke-width": 13,
+    });
+  if (role === "ranger" || role === "knight")
+    path(
+      "cape",
+      "root",
+      "M-24 -58Q-34 -16 -60 28Q-13 48 49 26L21 -59Z",
+      role === "knight" ? "#a23c46" : color.coat,
+    );
+  if (role === "astronaut" || role === "explorer")
+    rect("pack", "root", -40, -58, 80, 59, dark, { rx: 14 });
   rect("waist", "hips", -22, -8, 44, 22, color.coat);
   for (const [side, x] of [
     ["left", -13],
     ["right", 13],
   ]) {
     bone(side + "-thigh", "hips", x, 10, -80, 80);
-    rect(side + "-pants", side + "-thigh", -10, 0, 20, 40, "#30333e");
-    bone(side + "-shin", side + "-thigh", 0, 36, -80, 80);
-    rect(side + "-leg", side + "-shin", -9, 0, 18, 36, "#30333e");
-    bone(side + "-foot", side + "-shin", 0, 32, -35, 35);
-    rect(side + "-shoe", side + "-foot", -11, 0, 24, 13, "#20222c");
+    rect(side + "-pants", side + "-thigh", -11, -4, 22, leg + 10, dark, { rx: 7 });
+    bone(side + "-shin", side + "-thigh", 0, leg, -80, 80);
+    rect(side + "-leg", side + "-shin", -10, -3, 20, leg + 8, dark, { rx: 5 });
+    rect(side + "-boot", side + "-shin", -11, leg - 11, 22, 7, color.trim);
+    bone(side + "-foot", side + "-shin", 0, leg - 2, -35, 35);
+    rect(
+      side + "-shoe",
+      side + "-foot",
+      x < 0 ? -17 : -10,
+      -5,
+      27,
+      16,
+      heavy ? color.trim : "#433240",
+      { rx: 7 },
+    );
   }
   bone("torso", "root", 0, -52, -35, 35, 5);
   rect("shirt", "torso", -25, -5, 50, 60, "#343642");
@@ -64,16 +110,42 @@ export function makeSkin(presetId = "moss-wizard") {
     opacity: 1,
   });
   rect("badge", "torso", 10, 5, 8, 10, color.trim);
+  if (heavy) {
+    rect("chest", "torso", -30, -8, 60, 52, color.trim, { rx: 13 });
+    rect("inset", "torso", -20, 7, 40, 24, dark, { rx: 7 });
+    path("pulse", "torso", "M-15 20H-7L-3 13L4 25L8 19H15", "none", {
+      stroke: "#83efd8",
+      "stroke-width": 3,
+    });
+  } else {
+    path("collar", "torso", "M-24 -8L-9 -12L0 4L9 -12L24 -8L12 14L0 7L-12 14Z", color.trim);
+    rect("sash", "torso", -27, 33, 54, 9, dark);
+    rect("buckle", "torso", -6, 31, 12, 12, color.trim);
+    if (role === "wizard")
+      path("robe", "torso", "M-24 42L-37 80Q-12 89 0 73Q14 87 37 80L24 42Z", color.coat, {
+        stroke: color.trim,
+        "stroke-width": 2,
+      });
+    if (role === "pirate" || role === "explorer")
+      path("strap", "torso", "M-21 -7L25 33", "none", { stroke: "#674335", "stroke-width": 8 });
+    if (role === "scientist")
+      path("lapel", "torso", "M-24 -7L-8 -9L0 24L8 -9L24 -7L29 63H7L0 37L-7 63H-29Z", light);
+    if (role === "pilot" || role === "ninja")
+      path("scarf", "torso", "M-24 -6L24 -6L15 9L-4 11L-24 2L-59 18L-53 7L-64 2Z", "#e55e4b");
+  }
   for (const [side, x] of [
     ["left", -29],
     ["right", 29],
   ]) {
     bone(side + "-arm", "torso", x, 0);
-    rect(side + "-sleeve", side + "-arm", -9, 0, 18, 30, color.coat);
+    const sleeve = heavy || role === "wizard" ? 13 : 10;
+    rect(side + "-sleeve", side + "-arm", -sleeve, -6, sleeve * 2, 36, color.coat, { rx: 9 });
+    if (heavy) rect(side + "-armor", side + "-arm", -15, -8, 30, 18, color.trim, { rx: 8 });
     bone(side + "-forearm", side + "-arm", 0, 26);
-    rect(side + "-cuff", side + "-forearm", -8, 0, 16, 26, color.coat);
-    bone(side + "-hand", side + "-forearm", 0, 25, -90, 90);
-    ellipse(side + "-palm", side + "-hand", 0, 5, 8, 10, color.skin);
+    rect(side + "-cuff", side + "-forearm", -sleeve, -3, sleeve * 2, 25, color.coat, { rx: 6 });
+    rect(side + "-band", side + "-forearm", -sleeve, 14, sleeve * 2, 8, color.trim);
+    bone(side + "-hand", side + "-forearm", 0, 20, -90, 90);
+    ellipse(side + "-palm", side + "-hand", 0, 6, 9, 10, color.skin);
     for (const [index, finger] of ["thumb", "index", "middle", "ring", "little"].entries()) {
       bone(side + "-" + finger, side + "-hand", (index - 2) * 3, 9, -80, 80);
       rect(
@@ -102,48 +174,109 @@ export function makeSkin(presetId = "moss-wizard") {
   bone("neck", "torso", 0, -10, -30, 30);
   rect("neck-skin", "neck", -9, -13, 18, 24, color.skin);
   bone("head", "neck", 0, -31, -40, 40, 5);
-  ellipse("hair-back", "head", 0, -6, 35, 39, color.hair);
-  ellipse("face", "head", 0, 0, 31, 33, color.skin);
+  const size = small ? 1.28 : heavy ? 1.02 : [1.08, 1.13, 1.04, 1.12][palette];
+  Object.assign(bones.at(-1), { scaleX: size, scaleY: size });
+  const fur = role === "cat" ? color.hair : role === "android" ? dark : color.coat;
+  ellipse("hair-back", "head", 0, -5, 36, 37, small ? fur : color.hair);
+  if (!small && !heavy && palette === 3) {
+    ellipse("bun", "head", 25, -29, 17, 17, color.hair);
+    ellipse("tie", "head", 27, -20, 12, 4, color.trim);
+  }
+  ellipse(
+    "face",
+    "head",
+    0,
+    0,
+    small ? 36 : 33,
+    [31, 32, 30, 31][palette],
+    small || role === "android" ? fur : color.skin,
+  );
+  if (small) ellipse("snout", "head", 0, 14, 18, 13, light);
   part("hair", "head", "path", {
-    d: "M-32 -8 Q-36 -42 0 -39 Q36 -39 32 -8 L18 -23 L9 -14 L0 -22 L-9 -15 L-20 -22 Z",
-    fill: color.hair,
+    d: hair,
+    fill: small ? fur : color.hair,
   });
   for (const [side, x] of [
     ["left", -12],
     ["right", 12],
   ]) {
-    ellipse(side + "-eye-white", "head", x, 0, 7, 8, "#fff4e6");
-    ellipse(side + "-eye", "head", x, 1, 3.5, 5, "#222433");
-    rect(side + "-brow", "head", x - 7, -13, 14, 2.5, color.hair, { rx: 1 });
+    ellipse(
+      side + "-eye-white",
+      "head",
+      x,
+      0,
+      7,
+      [8, 9, 6, 8][palette],
+      role === "android" ? "#7ce5ed" : "#fff4e6",
+    );
+    ellipse(side + "-eye", "head", x, 1, small ? 2.6 : 4.4, [6, 7, 5, 6][palette], dark);
+    rect(
+      side + "-brow",
+      "head",
+      x - 7,
+      -13 + (x > 0 && palette === 2 ? -2 : 0),
+      14,
+      [3, 2, 4, 3][palette],
+      role === "android" ? color.trim : color.hair,
+      { rx: 1 },
+    );
     ellipse(side + "-cheek", "head", x * 1.55, 13, 6, 3, "#ef8e91", { opacity: 0.3 });
   }
   part("nose", "head", "path", {
-    d: "M0 3 L-3 11 L2 11",
-    fill: "none",
-    stroke: "#956955",
+    d: small ? "M-5 7H5L0 12Z" : "M-2 9Q0 12 3 9",
+    fill: small ? dark : "none",
+    stroke: small ? dark : "#956955",
     "stroke-width": 2,
   });
   part("mouth", "head", "path", {
-    d: "M-9 18 Q0 25 9 18",
+    d: ["M-9 18 Q0 25 9 18", "M-7 17 Q0 29 7 17Z", "M-8 20Q4 22 9 16", "M-5 19 Q0 16 6 19"][
+      palette
+    ],
     fill: "none",
     stroke: "#723e49",
     "stroke-width": 2,
   });
   rect("teeth", "head", -7, 18, 14, 4, "#fff4e6", { opacity: 0, rx: 1 });
   ellipse("tongue", "head", 0, 25, 5, 2, "#e67c91", { opacity: 0 });
-  const role = preset.role;
-  if (role === "wizard")
+  if (role === "wizard") {
+    ellipse("aura", "right-hand", 0, 30, 16, 16, color.trim, { opacity: 0 });
+    ellipse("orb", "right-hand", 0, 30, 9, 9, "#fffbdd", { opacity: 0 });
+    path(
+      "rays",
+      "right-hand",
+      "M0 6V12M0 48V54M-24 30H-18M18 30H24M-17 13L-12 18M12 42L17 47M-17 47L-12 42M12 18L17 13",
+      "none",
+      { stroke: light, "stroke-width": 2.5, opacity: 0 },
+    );
     part("hat", "head", "path", {
-      d: "M-43 -30 L43 -30 L25 -39 L4 -77 L-24 -39 Z",
+      d: "M-46 -19Q-44 -25 -29 -28Q-12 -66 21 -52L12 -46L29 -28Q42 -27 47 -20Q3 -12 -46 -19Z",
       fill: color.coat,
       stroke: color.trim,
       "stroke-width": 3,
     });
-  if (role === "astronaut")
+    path("moon", "head", "M-3 -44Q-12 -31 7 -32Q-10 -21 -13 -36Z", light);
+  }
+  if (role === "astronaut") {
     ellipse("helmet", "head", 0, -4, 43, 46, "none", { stroke: color.trim, "stroke-width": 7 });
+    path("reflection", "head", "M-33 -13Q-30 -29 -16 -34", "none", {
+      stroke: light,
+      "stroke-width": 5,
+    });
+  }
+  if (role === "pirate") {
+    path("patch-band", "head", "M-33 -14L10 5L32 -8", "none", { stroke: dark, "stroke-width": 3 });
+    ellipse("patch", "head", 12, 1, 11, 10, dark);
+    ellipse("gold-ring", "head", -31, 16, 5, 8, "none", { stroke: color.trim, "stroke-width": 3 });
+  }
+  if (role === "cat")
+    path("whiskers", "head", "M-14 11L-39 7M-14 15L-39 19M14 11L39 7M14 15L39 19", "none", {
+      stroke: light,
+      "stroke-width": 1.8,
+    });
   if (role === "ninja") {
     rect("headband", "head", -34, -23, 68, 10, color.coat);
-    rect("mask", "head", -26, 12, 52, 16, color.coat);
+    path("mask", "head", "M-33 3Q0 12 33 3L27 22Q0 46 -27 22Z", dark);
+    path("fold", "head", "M-25 13Q0 23 23 13", "none", { stroke: color.coat, "stroke-width": 3 });
   }
   if (role === "pirate")
     part("hat", "head", "path", {
@@ -153,7 +286,13 @@ export function makeSkin(presetId = "moss-wizard") {
       "stroke-width": 3,
     });
   if (role === "explorer") {
-    rect("hat-top", "head", -27, -48, 54, 23, color.trim);
+    path(
+      "hat-top",
+      "head",
+      "M-30 -23L-24 -46Q-21 -54 -7 -48L4 -46Q21 -53 23 -44L30 -23Z",
+      color.trim,
+    );
+    rect("hat-band", "head", -26, -35, 52, 8, "#704130");
     rect("hat-brim", "head", -42, -30, 84, 7, color.trim);
   }
   if (role === "android") {
@@ -166,7 +305,12 @@ export function makeSkin(presetId = "moss-wizard") {
       d: "M-35 6 L-35 -29 Q0 -56 35 -29 L35 6 L25 -3 L25 -19 L-25 -19 L-25 -3 Z",
       fill: color.trim,
     });
-    rect("visor", "head", -30, -8, 60, 13, color.coat, { opacity: 0.5 });
+    path("guard", "head", "M-36 0L-21 9H21L36 0L32 22L0 39L-32 22Z", color.trim);
+    path("slots", "head", "M-12 14V23M0 14V29M12 14V23", "none", {
+      stroke: dark,
+      "stroke-width": 4,
+    });
+    path("plume", "head", "M-7 -38Q-16 -65 -43 -42Q-27 -44 -21 -28L5 -33L5 -46Z", "#cc4959");
   }
   if (role === "ranger")
     part("hood", "head", "path", {
@@ -187,7 +331,13 @@ export function makeSkin(presetId = "moss-wizard") {
       d: "M-27 -24 L-40 -61 L-14 -35 M27 -24 L40 -61 L14 -35",
       fill: color.trim,
     });
-    ellipse("scales", "head", 0, -27, 7, 5, color.coat);
+    path(
+      "scales",
+      "head",
+      "M-6 -23L0 -31L6 -23L0 -15ZM-17 -28L-13 -23L-17 -18L-21 -23ZM17 -28L13 -23L17 -18L21 -23Z",
+      color.trim,
+    );
+    path("fangs", "head", "M-11 16L-7 24L-4 18M11 16L7 24L4 18", "#fffefa");
   }
   if (role === "cat")
     part("ears", "head", "path", {
@@ -196,7 +346,15 @@ export function makeSkin(presetId = "moss-wizard") {
       stroke: color.trim,
       "stroke-width": 3,
     });
+  if (role === "ranger")
+    path("feather", "head", "M-23 -22Q-51 -31 -48 -56Q-23 -54 -23 -22Z", color.trim);
   if (role === "pilot") {
+    rect("goggles", "head", -32, -29, 64, 16, dark, { rx: 8 });
+    for (const side of [-1, 1])
+      ellipse("lens" + (side < 0 ? "-left" : "-right"), "head", side * 15, -21, 12, 9, "#78b4c9", {
+        stroke: color.trim,
+        "stroke-width": 3,
+      });
     rect("headphone-left", "head", -40, -11, 10, 27, color.trim);
     rect("headphone-right", "head", 30, -11, 10, 27, color.trim);
     part("headband", "head", "path", {
@@ -207,10 +365,52 @@ export function makeSkin(presetId = "moss-wizard") {
     });
   }
 
+  if (role === "scientist") {
+    path("bulb", "right-hand", "M-5 18H5V23A11 11 0 1 1 -5 23Z", "#ffdf71", {
+      opacity: 0,
+      stroke: light,
+      "stroke-width": 2,
+    });
+    path("idea", "right-hand", "M0 48V55M-16 32H-23M16 32H23M-12 43L-17 48M12 43L17 48", "none", {
+      stroke: light,
+      "stroke-width": 3,
+      opacity: 0,
+    });
+  }
+  if (role === "pirate" || role === "explorer") {
+    path("chart", "left-hand", "M-17 9L-7 13L6 9L17 13V39L7 35L-6 39L-17 35Z", light, {
+      opacity: 0,
+    });
+    path("route", "left-hand", "M-10 25Q-5 31 0 24L6 21M3 17L11 25M11 17L3 25", "none", {
+      stroke: "#be6142",
+      "stroke-width": 2,
+      opacity: 0,
+    });
+  }
+  if (role === "ranger") {
+    path("bow", "left-hand", "M-32 6Q0 51 32 6L0 -10Z", "none", {
+      stroke: color.trim,
+      "stroke-width": 3,
+      opacity: 0,
+    });
+    path("arrow", "left-hand", "M0 -12V50M-5 42L0 52L5 42", "none", {
+      stroke: light,
+      "stroke-width": 2,
+      opacity: 0,
+    });
+  }
+  if (role === "knight")
+    path("shield", "left-hand", "M-19 0L0 -7L19 0V17Q14 33 0 39Q-14 33 -19 17Z", color.coat, {
+      stroke: color.trim,
+      "stroke-width": 4,
+    });
+  if (role === "pilot")
+    path("plane", "right-hand", "M-20 18L0 43L20 18L0 25Z", light, { opacity: 0 });
   const pose = (bones = {}, parts = {}) => ({ bones, parts });
   const clip = (duration, middle, repeat = false) => ({
     duration,
     repeat,
+    smooth: true,
     frames: [
       { at: 0, pose: pose() },
       { at: 0.5, pose: middle },
@@ -232,6 +432,7 @@ export function makeSkin(presetId = "moss-wizard") {
   const actions = {
     idle: {
       duration: 5000,
+      smooth: true,
       repeat: true,
       frames: [
         { at: 0, pose: pose() },
@@ -305,51 +506,57 @@ export function makeSkin(presetId = "moss-wizard") {
       true,
     ),
   };
-  return readSkin({
-    version: 1,
-    id: preset.id,
-    name: preset.name,
-    width: 200,
-    height: 260,
-    credit: {
-      author: "Harikrishna Nair (hkgonebad)",
-      license: "MIT",
-      source: "Original procedural artwork in @hkgonebad/pet",
-    },
-    bones,
-    parts,
-    actions,
-    expressions: {
-      neutral: pose(),
-      smile: pose({}, smile),
-      blush: pose({}, blush),
-      blink: pose({}, blink),
-      surprised: pose(
-        {},
-        { mouth: { d: "M-5 19 A5 7 0 1 0 5 19 A5 7 0 1 0 -5 19", fill: "#723e49" } },
-      ),
-    },
-    outfits: {
-      coat: pose(
-        {},
-        {
-          coat: { opacity: 1 },
-          "left-sleeve": { fill: color.coat },
-          "right-sleeve": { fill: color.coat },
-          "left-cuff": { fill: color.coat },
-          "right-cuff": { fill: color.coat },
+  return readSkin(
+    applyProfile(
+      {
+        version: 1,
+        id: preset.id,
+        name: preset.name,
+        width: 200,
+        height: 260,
+        credit: {
+          author: "Harikrishna Nair (hkgonebad)",
+          license: "MIT",
+          source: "Original procedural artwork in @hkgonebad/pet",
         },
-      ),
-      casual: pose(
-        {},
-        {
-          coat: { opacity: 0 },
-          "left-sleeve": { fill: "#343642" },
-          "right-sleeve": { fill: "#343642" },
-          "left-cuff": { fill: "#343642" },
-          "right-cuff": { fill: "#343642" },
+        bones,
+        parts,
+        actions,
+        expressions: {
+          neutral: pose(),
+          smile: pose({}, smile),
+          blush: pose({}, blush),
+          blink: pose({}, blink),
+          surprised: pose(
+            {},
+            { mouth: { d: "M-5 19 A5 7 0 1 0 5 19 A5 7 0 1 0 -5 19", fill: "#723e49" } },
+          ),
         },
-      ),
-    },
-  });
+        outfits: {
+          coat: pose(
+            {},
+            {
+              coat: { opacity: 1 },
+              "left-sleeve": { fill: color.coat },
+              "right-sleeve": { fill: color.coat },
+              "left-cuff": { fill: color.coat },
+              "right-cuff": { fill: color.coat },
+            },
+          ),
+          casual: pose(
+            {},
+            {
+              coat: { opacity: 0 },
+              "left-sleeve": { fill: "#343642" },
+              "right-sleeve": { fill: "#343642" },
+              "left-cuff": { fill: "#343642" },
+              "right-cuff": { fill: "#343642" },
+            },
+          ),
+        },
+      },
+      preset,
+      clip,
+    ),
+  );
 }

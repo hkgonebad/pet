@@ -16,7 +16,7 @@ const run = (args, cwd = root) =>
 const [pack] = JSON.parse(run(["pack", "--json", "--cache", resolve(".npm-cache")]).toString());
 assert.equal(pack.version, JSON.parse(readFileSync("package.json")).version);
 for (const { path } of pack.files) {
-  assert(!/^(demo|avatars|test|node_modules)\//.test(path), `Unexpected file: ${path}`);
+  assert(!/^(demo|avatars|docs|packs|test|node_modules)\//.test(path), `Unexpected file: ${path}`);
   assert(
     !/hk-skin|wipe-bot|pop-culture|\.env|\.(?:zip|tgz|log)$/.test(path),
     `Unexpected release file: ${path}`,

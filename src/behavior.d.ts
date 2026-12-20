@@ -3,10 +3,12 @@ export type Phase = "idle" | "thinking" | "talking";
 import type { BehaviorSettings } from "./settings.js";
 export type Action = string;
 export type Point = { x: number; y: number };
+export type Insets = Partial<Record<"top" | "bottom" | "left" | "right", number>>;
 export type PetState = Readonly<{
   phase: Phase;
   action: Action | null;
   actionVersion: number;
+  actionDuration: number | null;
   mood: string;
   auto: boolean;
   energy: number;
@@ -22,6 +24,13 @@ export type PetState = Readonly<{
   side: "left" | "right";
   position: Point | null;
   dragging: boolean;
+  feelings: Readonly<{
+    energy: number;
+    comfort: number;
+    trust: number;
+    boredom: number;
+    annoyance: number;
+  }>;
 }>;
 export interface PetController {
   surprise(): boolean;
@@ -29,6 +38,10 @@ export interface PetController {
   settle(): void;
   setBehavior(settings: BehaviorSettings): void;
   getSnapshot(): PetState;
+  getState(): PetState;
+  getAvailableActions(): string[];
+  getPersonality(): Required<NonNullable<BehaviorSettings["personality"]>>;
+  getInteractionMemory(): string[];
   getServerSnapshot(): PetState;
   subscribe(listener: () => void): () => void;
   start(): void;
@@ -43,13 +56,14 @@ export interface PetController {
   point(x: number, y: number): void;
   leave(): void;
   tap(): void;
-  event(name: string): void;
+  feel(name: string): boolean;
+  event(name: string): boolean;
   setPhase(phase: Phase): void;
   setPaused(value: boolean): void;
   setReducedMotion(value: boolean): void;
   suspend(value: boolean): void;
   setHidden(value: boolean): void;
-  setAppearance(value: string): void;
+  setAppearance(value: string, wave?: boolean): void;
   dock(side: "left" | "right"): void;
   place(point: Point): void;
   drag(value: boolean): void;
@@ -59,12 +73,12 @@ export function createPetState(appearances?: string[], settings?: BehaviorSettin
 export function clampPosition(
   point: Point,
   box: { width: number; height: number },
-  viewport: { width: number; height: number },
+  viewport: { width: number; height: number; insets?: Insets },
 ): Point;
 export function bindPet(
   shell: HTMLElement,
   handle: HTMLElement,
   art: HTMLElement,
   pet: PetController,
-  options?: { world?: import("./world.js").PetWorld },
+  options?: { world?: import("./world.js").PetWorld; insets?: () => Insets },
 ): () => void;

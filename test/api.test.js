@@ -50,6 +50,14 @@ test("local API builds skins, guards access and restores encrypted provider sett
   const secret = process.platform === "win32" ? "" : "a".repeat(64);
   const first = await startStudio(t, settingsFile, secret);
   let { url } = first;
+  assert.match(await (await fetch(url + "/studio.html")).text(), /<body data-local/);
+  const pack = await fetch(url + "/packs/pet-moves-102.zip");
+  assert.equal(pack.headers.get("content-type"), "application/zip");
+  assert.deepEqual(
+    Buffer.from(await pack.arrayBuffer()),
+    await readFile(new URL("../packs/pet-moves-102.zip", import.meta.url)),
+  );
+  assert.equal((await fetch(url + "/packs/missing.zip")).status, 404);
   const noProvider = { source: "none", storage: "persistent", unreadable: false };
   const post = (path, body, headers = {}) =>
     fetch(url + path, {
@@ -64,6 +72,44 @@ test("local API builds skins, guards access and restores encrypted provider sett
   assert.equal(made.status, 200);
   const { skin } = await made.json();
   assert.equal(skin.id, hasGallery ? "ref-vegeta" : "moss-wizard");
+  const rules = { "task.error": { comfort: -4, trust: 2 } };
+  const sprite = await post("/api/pet", {
+    operation: "sprite",
+    options: { href: "/body.webp", columns: 3, moves: { idle: 0, wave: [1, 2] } },
+  });
+  assert.equal((await sprite.json()).skin.actions.wave.frames[1].pose.parts.picture.frame, 2);
+  const validated = await post("/api/pet", {
+    operation: "validate",
+    skin: { ...skin, behavior: { ...skin.behavior, feelingChanges: rules } },
+  });
+  assert.deepEqual((await validated.json()).skin.behavior.feelingChanges, rules);
+  const effect = await post("/api/pet", {
+    operation: "add-effect",
+    skin,
+    parent: skin.bones[0].id,
+    move: "idle",
+    frame: 0,
+    effect: "pulse",
+  });
+  assert.equal((await effect.json()).skin.parts.at(-1).attrs.opacity, 0);
+  const savedMove = await post("/api/pet", {
+    operation: "save-move",
+    skin,
+    id: "test-move",
+    clip: skin.actions[skin.nature.signature],
+  });
+  assert.equal(savedMove.status, 200);
+  const edited = await post("/api/pet", {
+    operation: "set-signature",
+    skin: (await savedMove.json()).skin,
+    id: "test-move",
+  });
+  assert.equal((await edited.json()).skin.behavior.events["task.done"], "test-move");
+  assert.equal(
+    (await post("/api/pet", { operation: "save-move", skin, id: "idle", clip: skin.actions.idle }))
+      .status,
+    400,
+  );
   const bad = await post("/api/pet", { operation: "validate", skin: { version: 99 } });
   assert.equal(bad.status, 400);
   const cross = await post("/api/pet", { operation: "create" }, { origin: "https://evil.example" });
@@ -103,9 +149,11 @@ test("local API builds skins, guards access and restores encrypted provider sett
       res.writeHead(401).end("Private provider response");
       return;
     }
-    const reply = body.instructions
-      ? JSON.stringify({ ...JSON.parse(body.input[0].content).skin, name: "Reviewed draft" })
-      : "OK";
+    const reply = body.instructions?.startsWith("Write a fresh")
+      ? "That was close!"
+      : body.instructions
+        ? JSON.stringify({ ...JSON.parse(body.input[0].content).skin, name: "Reviewed draft" })
+        : "OK";
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.end(
       `data: ${JSON.stringify({ type: "response.output_text.delta", delta: reply })}\n\ndata: {"type":"response.completed"}\n\n`,
@@ -170,6 +218,27 @@ test("local API builds skins, guards access and restores encrypted provider sett
   assert.equal(otherEndpoint.status, 200);
   assert.equal(requests[4].path, "/v1/responses-other");
   assert.equal(requests[4].auth, undefined);
+  const dialogue = { name: "Orbit", move: "discharge", mood: "focused", traits: "Careful" };
+  assert.equal((await post("/api/line", dialogue)).status, 403);
+  assert.equal(
+    (await post("/api/line", { ...dialogue, voice: "missing" }, { origin: url })).status,
+    400,
+  );
+  const result = await post("/api/line", { ...dialogue, ignored: "private" }, { origin: url });
+  assert.deepEqual(await result.json(), { line: "That was close!" });
+  assert.deepEqual(JSON.parse(requests.at(-1).body.input[0].content), dialogue);
+  const voices = await (await fetch(url + "/api/voices")).json();
+  if (!hasGallery) assert.deepEqual(voices, []);
+  if (voices.length) {
+    const profile = voices.at(-1);
+    assert.deepEqual(Object.keys(profile), ["id", "name"]);
+    const voiced = await post("/api/line", { ...dialogue, voice: profile.id }, { origin: url });
+    assert.equal(voiced.status, 200);
+    const sent = JSON.parse(requests.at(-1).body.input[0].content).voice;
+    assert.equal(sent.name, profile.name);
+    assert(sent.voice && sent.traits && sent.reaction && !sent.sources);
+  }
+  assert.equal((await fetch(url + "/docs/character-notes/profiles.json")).status, 404);
   assert.deepEqual(await (await change({ operation: "disconnect" })).json(), noProvider);
   await assert.rejects(readFile(settingsFile), { code: "ENOENT" });
   assert.equal((await post("/api/ai", { skin, request: "Change name" })).status, 503);

@@ -6,6 +6,18 @@ import { removeJoint } from "../src/editor.js";
 import { makeSkin } from "../src/presets.js";
 import { readSkin } from "../src/skin.js";
 
+test("the clip duration wins over a built-in action timer", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pet = createPetState();
+  t.after(() => pet.stop());
+  pet.start();
+  pet.playClip("wave", 5000);
+  t.mock.timers.tick(4999);
+  assert.equal(pet.getSnapshot().action, "wave");
+  t.mock.timers.tick(1);
+  assert.equal(pet.getSnapshot().action, null);
+});
+
 test("the shared action controller interrupts loops, replays a move and blocks unavailable moves", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const pet = createPetState(["coat"], { idleAfterMs: 0 });
