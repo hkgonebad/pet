@@ -17,8 +17,8 @@
 <a href="https://github.com/hkgonebad/pet" aria-label="Pet on GitHub" target="_blank" rel="noopener">GitHub ↗</a>
 <a class="gallery-only" href="./">Gallery</a>
 <a class="local-only" href="./ai-settings.html" target="_blank" rel="noopener">AI settings</a>
-<button type="button" id="import" aria-haspopup="dialog">Import</button>
-<button type="button" class="primary" id="export">Export JSON</button>
+<button type="button" id="import" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 13v4h12v-4M10 13V3m-5 5 5-5 5 5"/></svg>Import</button>
+<button type="button" class="primary" id="export">Export JSON<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 13v4h12v-4M10 3v10m-5-5 5 5 5-5"/></svg></button>
 </header>
 <dialog id="import-box" aria-labelledby="import-heading">
 <div class="row"><h2 id="import-heading">Import to Studio</h2><button type="button" id="close-import" aria-label="Close import">✕</button></div>
@@ -40,18 +40,24 @@
 </dialog>
 <main>
 <aside>
-<div class="row"><h2>Characters</h2><small id="count"></small></div>
-<div id="library">
-<select id="collection" aria-label="Character collection"><option value="starters">Starter pets (56)</option><option value="fan">Fan gallery (102)</option><option value="pack" hidden>Imported pack</option></select>
-<input type="search" id="search" placeholder="Find a character" aria-label="Find a character">
-</div>
-<div id="list"></div>
+<div class="row"><h2>Characters</h2><small id="count" role="status"></small></div>
+<fieldset id="collection" aria-label="Character collection">
+<label><input type="radio" name="library" value="starters" checked>Starters <span>56</span></label>
+<label><input type="radio" name="library" value="fan">Fan gallery <span>102</span></label>
+<label id="pack" hidden><input type="radio" name="library" value="pack" disabled><span></span></label>
+</fieldset>
+<label class="search"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8" cy="8" r="5.7"/><path d="m12 12 5 5"/></svg><input type="search" id="search" placeholder="Find pet or move" aria-label="Find a character or signature move"></label>
+<div id="list" role="toolbar" aria-label="Characters" aria-orientation="horizontal"></div>
 <button type="button" id="new">+ New character</button>
 </aside>
 <section id="stage" aria-label="Preview">
 <div class="row"><small id="info"></small><button type="button" id="share">Copy starter link</button><button type="button" id="pause" aria-pressed="false">Pause</button></div>
-<div id="scene"><button type="button" id="art" aria-label="Tap the pet"></button></div>
-<div id="caption"><p id="line-view" role="status" hidden></p><h2 id="name">Loading pet</h2><p id="mood"></p></div>
+<div id="scene">
+<button type="button" id="prev" aria-label="Previous character"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m13 4-6 6 6 6"/></svg></button>
+<button type="button" id="art" aria-label="Tap the pet"></button>
+<button type="button" id="next" aria-label="Next character"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m7 4 6 6-6 6"/></svg></button>
+</div>
+<div id="caption"><p id="line-view" role="status" hidden></p><h2 id="name" aria-live="polite">Loading pet</h2><p id="mood"></p></div>
 <div id="moves" aria-label="Play moves"></div>
 </section>
 <section id="edit" aria-label="Edit character">
@@ -59,7 +65,7 @@
 <div id="nature">
 <h2>Traits</h2><p id="traits"></p><div id="sliders"></div>
 <label class="check"><input type="checkbox" id="memory"> Remember interactions this session</label>
-<div class="row"><h2>Feelings</h2><button type="button" id="reset">Reset</button></div><p id="feelings"></p>
+<div class="row"><h2>Feelings</h2><button type="button" id="reset">Reset</button></div><div id="feelings"></div>
 </div>
 <div id="body" hidden>
 <h2>Joints</h2><p>Select a part on the stage or choose a joint.</p>

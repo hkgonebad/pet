@@ -35,6 +35,7 @@ let skin,
   source,
   pack,
   fan,
+  group,
   revision = 0;
 const prefersQuiet = matchMedia("(prefers-reduced-motion: reduce)");
 const selectTab = (id) => {
@@ -59,15 +60,29 @@ function updateState() {
   ]
     .filter(Boolean)
     .join("  ·  ");
-  $("feelings").textContent = Object.entries(feelings)
-    .map(([k, v]) => title(k) + " " + v)
-    .join("  ·  ");
+  for (const [key, value] of Object.entries(feelings)) {
+    let meter = $("feelings").querySelector(`[data-feeling="${key}"]`);
+    if (!meter) {
+      const label = document.createElement("label");
+      meter = document.createElement("meter");
+      meter.dataset.feeling = key;
+      meter.setAttribute("aria-label", title(key));
+      meter.max = 100;
+      const amount = document.createElement("span");
+      amount.setAttribute("aria-hidden", "true");
+      label.append(title(key), meter, amount);
+      $("feelings").append(label);
+    }
+    meter.value = value;
+    meter.nextElementSibling.textContent = value;
+  }
   for (const b of buttons($("moves"))) b.setAttribute("aria-pressed", String(b.value === action));
 }
 function show(next, message, save = true, link = source) {
   next = readSkin(next);
   if (save && skin) undo = { skin, source };
   source = link;
+  if (source && source.pack !== group) listPets(source.pack);
   $("undo").disabled = !undo;
   revision++;
   rig?.destroy();
@@ -86,9 +101,10 @@ function show(next, message, save = true, link = source) {
   });
   pet.subscribe(updateState);
   $("name").textContent = skin.name;
+  $("name").classList.toggle("long", skin.name.length > 15);
   $("share").hidden = !source || source.id !== skin.id || (source.pack && !source.pack.slug);
   $("share").textContent = source?.pack ? "Copy pack link" : "Copy starter link";
-  $("info").textContent = skin.bones.length + " joints  /  " + skin.parts.length + " parts";
+  $("info").textContent = `${skin.bones.length} joints · ${skin.parts.length} parts`;
   $("traits").textContent = skin.nature?.traits || "Tune how this pet reacts to you.";
   $("code").value = JSON.stringify(skin, null, 2);
   $("sliders").replaceChildren();
@@ -102,6 +118,7 @@ function show(next, message, save = true, link = source) {
     input.setAttribute("aria-label", title(key));
     input.oninput = () => {
       out.value = input.value;
+      input.style.setProperty("--level", input.value + "%");
     };
     input.oninput();
     input.onchange = run(() => {
@@ -142,8 +159,9 @@ function show(next, message, save = true, link = source) {
       skin.bones.map((b) => b.id),
       $(id).value || skin.bodyRoles?.head,
     );
-  options("outfit", ["default", ...Object.keys(skin.outfits).filter((name) => name !== "default")]);
-  $("outfit").disabled = !Object.keys(skin.outfits).length;
+  const outfits = Object.keys(skin.outfits).filter((name) => name !== "default");
+  options("outfit", ["default", ...outfits]);
+  $("outfit").disabled = !outfits.length;
   options(
     "part",
     skin.parts.map((p) => p.id),
@@ -573,40 +591,42 @@ $("sprite-form").onsubmit = (event) => {
 };
 let loading = 0;
 const fanPack = "pet-moves-102";
+const picker = $("collection");
+const syncPicker = () => {
+  const value = !group ? "starters" : group === fan ? "fan" : "pack";
+  picker.querySelector(`[value="${value}"]`).checked = true;
+};
 async function loadPack(file, selected) {
   const request = ++loading;
   const start = revision;
   const slug = typeof file === "string" ? file : "";
-  status("Checking skin pack…");
-  const { readPack } = await import("./pack.js");
-  const skins = slug === fanPack && fan ? fan.skins : await readPack(file);
-  if (start !== revision || request !== loading)
-    throw new Error("The selected pet changed. Open the pack again.");
-  const first = skins.find((s) => s.id === selected) ?? skins[0];
-  if (slug === fanPack) fan ??= { skins, slug };
-  else {
-    pack = { skins, slug };
-    const custom = $("collection").querySelector('[value="pack"]');
-    custom.hidden = false;
-    custom.textContent = `${slug || file.name.replace(/\.zip$/i, "")} (${skins.length})`;
+  status(slug === fanPack ? "Loading fan gallery…" : "Checking skin pack…");
+  $("list").setAttribute("aria-busy", "true");
+  try {
+    const { readPack } = await import("./pack.js");
+    const skins = slug === fanPack && fan ? fan.skins : await readPack(file);
+    if (request !== loading) return;
+    if (start !== revision) throw new Error("The selected pet changed. Open the pack again.");
+    const first = skins.find((s) => s.id === selected) ?? skins[0];
+    const next = { skins, slug, name: slug || file.name.replace(/\.zip$/i, "") };
+    if (slug === fanPack) fan ??= next;
+    show(
+      first,
+      slug === fanPack
+        ? "Fan art · Character rights belong to their owners. Outside the MIT starter collection."
+        : "Opened " + skins.length + " pets. Export JSON to keep your edits.",
+      true,
+      { id: first.id, pack: slug === fanPack ? fan : next },
+    );
+  } catch (error) {
+    if (request === loading) throw error;
+  } finally {
+    if (request === loading) {
+      $("list").removeAttribute("aria-busy");
+      syncPicker();
+      revealSelected();
+    }
   }
-  $("collection").value = slug === fanPack ? "fan" : "pack";
-  listPets();
-  show(
-    first,
-    slug === fanPack
-      ? "Fan art · Character rights belong to their owners. Outside the MIT starter collection."
-      : "Opened " + skins.length + " pets. Export JSON to keep your edits.",
-    true,
-    {
-      id: first.id,
-      pack: currentGroup(),
-    },
-  );
-  if (selected)
-    $("list")
-      .querySelector('[aria-pressed="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 for (const input of [$("file"), $("sheet")])
   input.onchange = run(async () => {
@@ -657,68 +677,127 @@ $("export").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
-function currentGroup() {
-  return { fan, pack }[$("collection").value];
-}
 function markSelected() {
-  const group = currentGroup();
-  for (const b of buttons($("list")))
-    b.setAttribute(
-      "aria-pressed",
-      String(
-        Boolean(source && source.pack === group && b.value === skin.id && source.id === skin.id),
-      ),
-    );
+  const list = $("list");
+  const old = list.querySelector('[aria-pressed="true"]');
+  const selected =
+    source && source.pack === group && source.id === skin.id
+      ? list.querySelector(`[value="${CSS.escape(skin.id)}"]`)
+      : null;
+  $("stage").style.setProperty("--paper", selected?.style.getPropertyValue("--paper") || papers[0]);
+  if (old === selected) return;
+  old?.setAttribute("aria-pressed", "false");
+  selected?.setAttribute("aria-pressed", "true");
+  if (selected?.hidden) {
+    $("search").value = "";
+    filterPets();
+  }
+  if (selected) tabStop(selected);
+  revealSelected();
 }
-function listPets() {
-  const group = currentGroup();
+function revealSelected() {
+  const list = $("list");
+  const selected = list.querySelector('[aria-pressed="true"]');
+  if (!selected || selected.hidden || list.hasAttribute("aria-busy")) return;
+  const item = selected.getBoundingClientRect();
+  const area = list.getBoundingClientRect();
+  if (item.left < area.left || item.right > area.right)
+    list.scrollLeft += item.left - area.left + (item.width - area.width) / 2;
+  if (item.top < area.top || item.bottom > area.bottom)
+    list.scrollTop += item.top - area.top + (item.height - area.height) / 2;
+}
+const mobile = matchMedia("(max-width: 840px)");
+window.addEventListener("resize", revealSelected);
+const papers = ["#ffd386", "#bdd4fd", "#c9e5c7", "#d0c3ef", "#ffbaab", "#9bded8"];
+function listPets(next) {
+  group = next;
+  if (group && group !== fan) {
+    pack = group;
+    $("pack").hidden = false;
+    $("pack").querySelector("input").disabled = false;
+    $("pack").querySelector("span").textContent = `${pack.name} (${pack.skins.length})`;
+  }
+  syncPicker();
   const list = $("list");
   list.replaceChildren();
   for (const item of group?.skins ?? starters) {
     const button = document.createElement("button");
     button.value = item.id;
     const value = group ? item : makeStarter(item.id);
-    button.dataset.search = [item.name, item.role, value.nature?.signature.replaceAll("-", " ")]
+    button.setAttribute("aria-pressed", "false");
+    button.dataset.search = [item.name, item.role, value.nature?.signature?.replaceAll("-", " ")]
       .join(" ")
       .toLowerCase();
     button.title = item.name;
     const preview = mountRig(button, value);
     const art = preview.element.cloneNode(true);
     preview.destroy();
+    art.style.removeProperty("height");
+    art.style.overflow = "hidden";
+    button.style.setProperty("--paper", papers[list.childElementCount % papers.length]);
+    button.tabIndex = -1;
     art.setAttribute("aria-hidden", "true");
-    button.append(art, item.name);
+    const name = document.createElement("span");
+    name.textContent = item.name;
+    button.append(art, name);
     button.onclick = () =>
-      show(value, "Tap the pet or hover over a body part.", true, { id: item.id, pack: group });
+      show(value, "Tap the pet or hover over a body part.", true, { id: item.id, pack: next });
     list.append(button);
   }
   $("search").value = "";
-  $("search").oninput();
+  filterPets();
   list.scrollTo(0, 0);
-  markSelected();
 }
-$("search").oninput = () => {
+function tabStop(button) {
+  const old = $("list").querySelector('[tabindex="0"]');
+  if (old) old.tabIndex = -1;
+  if (button) button.tabIndex = 0;
+}
+function filterPets() {
+  const query = $("search").value.trim().toLowerCase();
   const matches = buttons($("list")).filter((b) => {
-    b.hidden = !b.dataset.search.includes($("search").value.trim().toLowerCase());
+    b.hidden = !b.dataset.search.includes(query);
     return !b.hidden;
   });
-  $("count").textContent = matches.length;
+  $("count").textContent = query ? `${matches.length} found` : "";
+  $("list").classList.toggle("empty", !matches.length);
+  $("prev").disabled = $("next").disabled = matches.length === 0;
+  tabStop(matches.find((b) => b.getAttribute("aria-pressed") === "true") ?? matches[0]);
+  if (!query) revealSelected();
+}
+$("search").oninput = filterPets;
+function stepPet(direction, focused) {
+  const results = buttons($("list")).filter((b) => !b.hidden);
+  if (!results.length) return;
+  const index = focused
+    ? results.indexOf(focused)
+    : results.findIndex((b) => b.getAttribute("aria-pressed") === "true");
+  const start = index < 0 && direction < 0 ? 0 : index;
+  const next = results[(start + direction + results.length) % results.length];
+  if (!focused) return next.click();
+  tabStop(next);
+  next.focus();
+}
+$("list").onkeydown = (event) => {
+  const row = mobile.matches ? 1 : 2;
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -row, ArrowDown: row }[event.key];
+  if (!Number.isInteger(step) || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  stepPet(step, event.target);
 };
-$("collection").value = "starters";
-$("collection").onchange = run(async () => {
-  if ($("collection").value === "fan") {
-    $("collection").disabled = true;
-    try {
-      await loadPack(fanPack);
-    } catch (error) {
-      $("collection").value = source?.pack && source.pack === pack ? "pack" : "starters";
-      throw error;
-    } finally {
-      $("collection").disabled = false;
-    }
-  } else {
-    listPets();
-    $("list").firstElementChild.click();
+$("prev").onclick = () => stepPet(-1);
+$("next").onclick = () => stepPet(1);
+picker.onchange = run(({ target }) => {
+  if (target.value === "fan") return loadPack(fanPack);
+  loading++;
+  $("list").removeAttribute("aria-busy");
+  const next = target.value === "pack" ? pack : undefined;
+  if (group === next) {
+    revealSelected();
+    return status("Gallery unchanged.");
   }
+  listPets(next);
+  $("list").firstElementChild.click();
 });
 listPets();
 $("share").onclick = run(async () => {
@@ -733,10 +812,6 @@ function openLink() {
   const linked = params.get("pet");
   if (!skin || !params.has("pack")) {
     const starter = starters.find((s) => s.id === linked) ?? starters[0];
-    if ($("collection").value !== "starters") {
-      $("collection").value = "starters";
-      listPets();
-    }
     show(makeStarter(starter.id), "Try the ★ move, then change it in Motion.", Boolean(skin), {
       id: starter.id,
     });

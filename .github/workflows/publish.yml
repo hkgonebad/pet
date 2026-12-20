@@ -175,3 +175,45 @@ jobs:
 
           throw new Error("npm accepted the upload, but the version is not visible yet. Re-run only the failed confirmation job.");
           NODE
+
+  release:
+    name: Publish GitHub release
+    needs: confirm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the verified commit and publish release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          tag="v$RELEASE_VERSION"
+          ref="refs/tags/$tag"
+          tag_ref=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[] | select(.ref == "'"$ref"'") | .ref')
+          if [[ -z "$tag_ref" ]]; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="$ref" -f sha="$GITHUB_SHA" --silent
+          fi
+          tagged_commit=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::$tag points to another commit. Check the existing tag."
+            exit 1
+          fi
+
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == "true" ]]; then
+              echo "::error::$tag already has draft release notes. Review and publish the draft."
+              exit 1
+            fi
+            echo "GitHub release $tag already published."
+            exit 0
+          fi
+
+          flags=()
+          if [[ "$RELEASE_VERSION" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$tag" --verify-tag --title "Pet $RELEASE_VERSION" \
+            --notes "Install from [npm](https://www.npmjs.com/package/@hkgonebad/pet/v/$RELEASE_VERSION) with \`npm install @hkgonebad/pet@$RELEASE_VERSION\`." \
+            --generate-notes "${flags[@]}"
