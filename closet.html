@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pet Studio · Try moves and outfits</title>
+<link rel="stylesheet" href="./demo/playground.css">
+<style>
+  body {height:auto; display:block}
+  article {max-width:610px; margin:clamp(24px,9vh,100px) auto; padding:0 20px 220px}
+  h1 {font-size:clamp(24px,5vw,36px);letter-spacing:-.04em;margin-top:18px}
+  p {font-size:15px;line-height:1.6;color:var(--muted);margin:10px 0 18px}
+  #desk {padding:18px;border:1px solid var(--line);background:var(--surface);border-radius:14px}
+  .row {gap:8px;flex-wrap:wrap;margin-top:10px}
+  input {flex:1 1 160px}
+  button {min-height:44px}
+  a {padding:0;color:var(--accent)}
+  #desk p {margin-bottom:0}
+  #moves {max-height:none;gap:6px;justify-content:flex-start}
+  #moves button {padding:6px 10px}
+  #coats {justify-content:flex-start}
+  @media(max-width:600px) {
+    article {margin-top:18px;padding-inline:14px}
+    #desk {padding:12px}
+    #desk p {font-size:13px}
+    #moves button {font-size:12px}
+    #coats button {padding:6px 9px}
+  }
+  #looks {margin-top:28px}
+  [aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+  [data-pet] {--pet-size:clamp(108px,18vw,160px)}
+</style>
+<script type="module" src="./demo/closet.js"></script>
+</head>
+<body>
+<article>
+<a href="./">← Pet Studio</a>
+<h1>Meet Tick</h1>
+<p>Drag Tick beside this card. Try a move, then pick a new coat and watch where Tick hides.</p>
+<section id="desk">
+<h2>Ask for a move</h2>
+<form class="row"><input id="request" aria-label="Gesture" maxlength="500" value="Do a barrel roll"><button class="primary">Play</button><button type="button" id="again">Replay</button></form>
+<div id="moves" class="row"></div>
+<p id="result" role="status">Local demo. No chat service is connected.</p>
+</section>
+<h2 id="looks">Coats</h2><div class="row" id="coats"></div>
+<p>Right-click Tick or open the pet menu for more moves. Use “again” to repeat the last one.</p>
+<button type="button" id="restore" hidden>Show Tick</button>
+</article>
+</body>
+</html>

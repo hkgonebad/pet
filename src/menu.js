@@ -5,7 +5,13 @@ let menuCount = 0;
 export function bindPetMenu(
   handle,
   pet,
-  { trigger, actions = () => defaultActions, play = (action) => pet.act(action) } = {},
+  {
+    trigger,
+    actions = () => defaultActions,
+    play = (action) => pet.act(action),
+    items,
+    onOpenChange,
+  } = {},
 ) {
   const doc = handle.ownerDocument;
   const menu = doc.createElement("div");
@@ -23,11 +29,12 @@ export function bindPetMenu(
   style.textContent = `
     .pet-menu { position:fixed; inset:auto; margin:0; box-sizing:border-box; width:252px;
       max-width:calc(100vw - 16px); max-height:min(520px, calc(100dvh - 32px)); overflow:auto;
-      padding:8px; border:1px solid #41434a; border-radius:12px; background:#191b20;
-      color:#f4f4f5; box-shadow:0 12px 40px #0005; font:14px/1.4 system-ui; }
-    .pet-menu button { display:block; box-sizing:border-box; width:100%; min-height:44px;
-      border:0; border-radius:6px; padding:10px 12px; text-align:left; background:transparent;
+      padding:8px; border:1px solid #41434a; border-radius:12px;
+      color:var(--pet-menu-text,#f4f4f5); background:var(--pet-menu-bg,#191b20); box-shadow:0 12px 40px #0005; font:14px/1.4 system-ui; }
+    .pet-menu button { display:block; box-sizing:border-box; width:100%; min-height:32px;
+      border:0; border-radius:6px; padding:6px 12px; text-align:left; background:transparent;
       color:inherit; font:inherit; cursor:pointer; }
+    @media (any-pointer:coarse) { .pet-menu button { min-height:44px; } }
     .pet-menu button:hover,.pet-menu button:focus-visible { background:#33363d; outline:2px solid #b8c4ff; outline-offset:-2px; }
     .pet-menu button:disabled { opacity:.4; cursor:default; }
     .pet-menu [aria-checked=true]::after { content:"✓"; float:right; color:#d4ff7f; }
@@ -53,7 +60,9 @@ export function bindPetMenu(
     expanded(false);
   };
   function expanded(open) {
+    if (handle.getAttribute("aria-expanded") === String(open)) return;
     for (const node of controls) node.setAttribute("aria-expanded", String(open));
+    onOpenChange?.(open);
   }
   function outside(event) {
     if (!event.composedPath().includes(menu)) close();
@@ -97,7 +106,8 @@ export function bindPetMenu(
       pet.setPaused(!pet.getSnapshot().paused),
     );
     button("Reset mood and energy", () => pet.settle());
-    button("Reset position", () => pet.dock("right"));
+    button("Reset position", () => pet.dock(state.side));
+    for (const item of items?.() ?? []) button(item.label, item.run, Boolean(item.disabled));
     menu.append(doc.createElement("hr"));
     for (const action of actions())
       button(

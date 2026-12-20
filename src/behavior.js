@@ -1,3 +1,4 @@
+import { bounds, fit } from "./bounds.js";
 import { readBehavior } from "./settings.js";
 
 const firstFeelings = Object.freeze({
@@ -10,13 +11,7 @@ const firstFeelings = Object.freeze({
 export const actions = ["wave", "happy", "dance", "shy", "look", "rest"];
 
 export function clampPosition(point, box, viewport) {
-  const { top = 0, right = 0, bottom = 0, left = 0 } = viewport.insets ?? {};
-  const maxX = Math.max(8, viewport.width - box.width - 8 - right);
-  const maxY = Math.max(8, viewport.height - box.height - 8 - bottom);
-  return {
-    x: Math.min(maxX, Math.max(8 + left, point.x)),
-    y: Math.min(maxY, Math.max(8 + top, point.y)),
-  };
+  return fit(point, bounds(box, viewport, 8));
 }
 
 export function createPetState(appearances = ["default"], settings = {}) {
@@ -492,6 +487,7 @@ export function bindPet(shell, handle, art, pet, { world, insets } = {}) {
     pet.leave();
   }
   function resize() {
+    if (pet.getSnapshot().hidden) return;
     world?.refresh();
     const position = pet.getSnapshot().position;
     if (position) pet.place(clampPosition(position, shell.getBoundingClientRect(), viewport()));

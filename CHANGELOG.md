@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+- Fix the GitHub Pages build error caused by JSX in the README.
+- Add `useInlinePet` from `@hkgonebad/pet/inline` for React chat logos without menus, dragging or saved preferences.
+- Fix hidden pets, startup under dialogs, reduced motion, animation duration and repeated tips.
+- Refresh blocked help and approved actions when the page changes. Cancel stale AI requests and reject incomplete replies.
+- Share behavior, body controls, card landings, throws and form focus across JSON pets.
+- Keep drag, throws and outfit changes inside host screen limits. Preserve position when hidden.
+- Add gesture matching and replay, custom menu items and outfit changes that can be interrupted.
+- Map named moves to frames across sprite sheets. Load skin packs in Studio without adding them to the npm package.
+- Add the public Studio, 56 starters across eight skeletons, personality settings and optional session memory.
+- Add smooth motion, joint effects, part visibility, transformations and editable dialogue. Local Studio can request a single line for review.
+- Create, copy and edit moves and set a signature in Studio, JavaScript, the local API or MCP.
+- Report whether a JSON pet accepted an app event. Keep high-detail image imports within the skin limit.
+- **MCP users** now install the authoring tools separately with `npm install -D @modelcontextprotocol/server@2.4.0 zod@4.6.7`. The browser runtime skips these packages.
+
 ## 0.4.0
 
 - Add a `blocked` state for companions waiting for user input.

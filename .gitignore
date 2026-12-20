@@ -22,6 +22,7 @@ AGENTS.md
 /avatars/
 /demo/*
 !/demo/embed.html
+!/demo/closet.js
 !/demo/edit.js
 !/demo/pack.js
 !/demo/playground.css

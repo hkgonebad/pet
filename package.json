@@ -1,6 +1,6 @@
 {
   "name": "@hkgonebad/pet",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "A brand-neutral event-driven pet companion for websites and apps.",
   "author": {
@@ -31,6 +31,10 @@
     "./react": {
       "types": "./src/react.d.ts",
       "default": "./src/react.js"
+    },
+    "./inline": {
+      "types": "./src/inline.d.ts",
+      "default": "./src/inline.js"
     },
     "./motion.css": "./src/motion.css",
     "./skin": {
@@ -141,12 +145,24 @@
     "./command": {
       "types": "./src/command.d.ts",
       "default": "./src/command.js"
+    },
+    "./bodies": {
+      "types": "./src/bodies.d.ts",
+      "default": "./src/bodies.js"
     }
   },
   "peerDependencies": {
-    "react": ">=19"
+    "@modelcontextprotocol/server": "^2.4.0",
+    "react": ">=19",
+    "zod": "*"
   },
   "peerDependenciesMeta": {
+    "@modelcontextprotocol/server": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    },
     "react": {
       "optional": true
     }
@@ -155,11 +171,12 @@
     "dev": "node demo/serve.js",
     "build": "node tools/build.mjs",
     "test": "node --test",
+    "test:browser": "npm run build:package && node tools/check-browser.mjs",
     "demo": "node demo/serve.js",
-    "lint": "biome lint .",
-    "format": "biome format --write .",
+    "lint": "biome lint src demo tools test",
+    "format": "biome format --write src demo tools test",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.package.json --noEmit",
-    "check": "biome check . && npm run typecheck",
+    "check": "biome check src demo tools test package.json biome.json tsconfig.json tsconfig.package.json behavior.example.json server.example.json settings.example.json && npm run typecheck",
     "mcp": "node tools/mcp.mjs",
     "build:package": "tsc -p tsconfig.package.json",
     "prepack": "npm run build:package",
@@ -183,8 +200,11 @@
   ],
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "@modelcontextprotocol/server": "2.4.0",
     "@types/react": "19.3.0",
-    "typescript": "7.0.2"
+    "playwright-core": "1.60.0",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
   },
   "publishConfig": {
     "access": "public"
@@ -203,8 +223,6 @@
   },
   "dependencies": {
     "@floating-ui/dom": "1.7.1",
-    "@modelcontextprotocol/server": "2.4.0",
-    "xstate": "5.19.0",
-    "zod": "4.6.7"
+    "xstate": "5.19.0"
   }
 }

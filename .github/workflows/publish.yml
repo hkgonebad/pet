@@ -73,7 +73,9 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: npm run test:browser
       - run: npm run build
+      - run: node tools/check-browser.mjs --pages
       - name: Pack and verify the npm archive
         id: package
         env:

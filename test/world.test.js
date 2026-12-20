@@ -43,6 +43,28 @@ test("throw steps stay inside the viewport, land on cards and stop at form bound
   assert.equal(form.landed, "form");
 });
 
+test("throws bounce and land inside the same safe area as dragging", () => {
+  const view = {
+    width: 400,
+    height: 600,
+    insets: { top: 52, left: 12, right: 30, bottom: 20 },
+    margin: 8,
+  };
+  const rules = readWorldRules({ gravity: 0, bounce: 0 });
+  const body = { x: 24, y: 64, width: 60, height: 80 };
+  const up = stepThrow(body, { x: -1000, y: -1000 }, 0.02, view, rules);
+  assert.deepEqual(up.position, { x: 20, y: 60 });
+  const down = stepThrow({ ...body, x: 300, y: 488 }, { x: 1000, y: 1000 }, 0.02, view, rules);
+  assert.deepEqual(down.position, { x: 302, y: 492 });
+  assert.equal(down.landed, "viewport");
+  const pet = createPetState();
+  const world = createPetWorld(pet, { getBody: () => body, getViewport: () => view });
+  world.setPlaces([{ id: "high", kind: "card", rect: { x: 20, y: 115, width: 90, height: 20 } }]);
+  world.settle();
+  assert.equal(pet.getState().position, null);
+  world.destroy();
+});
+
 test("world settles only near declared cards and honors pause and typing", () => {
   const pet = createPetState(),
     seen = [];

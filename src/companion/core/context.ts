@@ -24,7 +24,7 @@ export function validateContext(input: unknown): PetContext | null {
   if (typeof obj.revision !== "number" || !Number.isFinite(obj.revision)) return null;
   if (!VALID_PHASES.includes(obj.phase as PetPhase)) return null;
 
-  if (typeof obj.facts !== "object" || obj.facts === null) return null;
+  if (typeof obj.facts !== "object" || obj.facts === null || Array.isArray(obj.facts)) return null;
   const facts = obj.facts as Record<string, unknown>;
   const factKeys = Object.keys(facts);
   if (factKeys.length > MAX_FACTS) return null;
@@ -41,33 +41,33 @@ export function validateContext(input: unknown): PetContext | null {
 
   if (obj.ai !== "off" && obj.ai !== "ready" && obj.ai !== "unavailable") return null;
 
-  const validatedFacts: Record<string, string | number | boolean> = {};
-  for (const key of factKeys) {
-    const val = facts[key];
-    if (isAllowedFactValue(val)) {
-      validatedFacts[key] = val;
-    }
-  }
-
   return {
     version: 1,
     hostId: obj.hostId,
     pageId: obj.pageId,
     revision: obj.revision,
     phase: obj.phase as PetPhase,
-    facts: validatedFacts,
-    topicIds: obj.topicIds as string[],
-    actionIds: obj.actionIds as string[],
+    facts: { ...facts } as PetContext["facts"],
+    topicIds: [...obj.topicIds] as string[],
+    actionIds: [...obj.actionIds] as string[],
     ai: obj.ai as PetContext["ai"],
   };
 }
 
 export function contextsEqual(a: PetContext, b: PetContext): boolean {
-  if (a.pageId !== b.pageId || a.revision !== b.revision || a.phase !== b.phase) return false;
-  if (a.topicIds.length !== b.topicIds.length) return false;
-  if (a.actionIds.length !== b.actionIds.length) return false;
-  for (let i = 0; i < a.topicIds.length; i++) {
-    if (a.topicIds[i] !== b.topicIds[i]) return false;
-  }
-  return true;
+  if (
+    a.hostId !== b.hostId ||
+    a.pageId !== b.pageId ||
+    a.revision !== b.revision ||
+    a.phase !== b.phase ||
+    a.ai !== b.ai
+  )
+    return false;
+  const aFacts = Object.keys(a.facts),
+    bFacts = Object.keys(b.facts);
+  if (aFacts.length !== bFacts.length || aFacts.some((key) => a.facts[key] !== b.facts[key]))
+    return false;
+  return (["topicIds", "actionIds"] as const).every(
+    (key) => a[key].length === b[key].length && a[key].every((id, i) => id === b[key][i]),
+  );
 }

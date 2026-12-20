@@ -3,7 +3,7 @@ const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 export function bodyZone(id = "") {
   if (/eye|face|head|ear|hair|nose|muzzle|brow/.test(id)) return "head";
   if (/hand|palm|finger|arm|sleeve|claw/.test(id)) return "hands";
-  if (/foot|feet|shoe|leg|boot|k-step|k-letter/.test(id)) return "feet";
+  if (/foot|feet|shoe|leg|boot/.test(id)) return "feet";
   if (/tail|wing|cape/.test(id)) return "tail";
   return "body";
 }
@@ -76,14 +76,15 @@ export function attentionPose(
     if (
       p.shape !== "ellipse" ||
       !(eyes ? eyes.includes(p.id) : /eye|pupil|shine/.test(p.id)) ||
-      (p.attrs.opacity === 0 && skin.id !== "hk-og")
+      (p.attrs.opacity === 0 && !skin.bodyRoles?.eyes?.includes(p.id))
     )
       continue;
     pose.parts[p.id] = {
       cx: (p.attrs.cx || 0) + dx * weight * 3,
       cy: (p.attrs.cy || 0) + dy * weight * 2,
     };
-    if (skin.id === "hk-og") pose.parts[p.id].opacity = weight;
+    if (p.attrs.opacity === 0 && skin.bodyRoles?.eyes?.includes(p.id))
+      pose.parts[p.id].opacity = weight;
     if (zone === "head" && guarded && (eyes || /eye/.test(p.id)))
       pose.parts[p.id].ry = Math.max(1, (p.attrs.ry || 3) * 0.65);
   }
